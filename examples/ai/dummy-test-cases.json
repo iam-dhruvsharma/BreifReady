@@ -1,0 +1,175 @@
+{
+  "description": "Manually written integration fixtures based on local project READMEs. Requests are reconstructed examples, and findings are dummy AI output. Follow-up questions are separate from the current API payload.",
+  "cases": [
+    {
+      "id": "taskforge",
+      "title": "TaskForge",
+      "original_request": "Build a request approval tool. Every request must be approved by a person before it is acted on. Keep a timestamped activity log. Send the result to the right person.",
+      "requirements_payload": {
+        "items": [
+          {
+            "description": "Require human approval before taking action.",
+            "status": "confirmed",
+            "source_quote": "Every request must be approved by a person before it is acted on."
+          },
+          {
+            "description": "Record a timestamped activity log.",
+            "status": "confirmed",
+            "source_quote": "Keep a timestamped activity log."
+          },
+          {
+            "description": "Identify who receives the result.",
+            "status": "unclear",
+            "source_quote": "Send the result to the right person."
+          },
+          {
+            "description": "Define who can approve requests.",
+            "status": "missing",
+            "source_quote": null
+          }
+        ]
+      },
+      "follow_up_questions": [
+        "Who can approve or reject each request?",
+        "Who receives the result and through which channel?"
+      ]
+    },
+    {
+      "id": "electicore",
+      "title": "Electicore / Campus Connect",
+      "original_request": "Build a campus portal with student elections and a searchable faculty directory. Each student can vote once per election. Publish results once voting closes. Have it ready before elections.",
+      "requirements_payload": {
+        "items": [
+          {
+            "description": "Limit students to one vote per election.",
+            "status": "confirmed",
+            "source_quote": "Each student can vote once per election."
+          },
+          {
+            "description": "Publish results after voting closes.",
+            "status": "confirmed",
+            "source_quote": "Publish results once voting closes."
+          },
+          {
+            "description": "Clarify the delivery date.",
+            "status": "unclear",
+            "source_quote": "Have it ready before elections."
+          },
+          {
+            "description": "Decide who is authorized to publish results.",
+            "status": "missing",
+            "source_quote": null
+          }
+        ]
+      },
+      "follow_up_questions": [
+        "What is the exact launch date?",
+        "Who can publish election results?"
+      ]
+    },
+    {
+      "id": "safesaathi",
+      "title": "SafeSaathi",
+      "original_request": "Build a trip-sharing app for travelers and guardians. Ask the traveler for consent before sharing location. Let guardians view the route while the trip is active. Keep guardians updated during the trip.",
+      "requirements_payload": {
+        "items": [
+          {
+            "description": "Get consent before sharing location.",
+            "status": "confirmed",
+            "source_quote": "Ask the traveler for consent before sharing location."
+          },
+          {
+            "description": "Show guardians the route during an active trip.",
+            "status": "confirmed",
+            "source_quote": "Let guardians view the route while the trip is active."
+          },
+          {
+            "description": "Define how often and how guardians receive updates.",
+            "status": "unclear",
+            "source_quote": "Keep guardians updated during the trip."
+          },
+          {
+            "description": "Set a retention period for trip history.",
+            "status": "missing",
+            "source_quote": null
+          }
+        ]
+      },
+      "follow_up_questions": [
+        "How often should guardians get updates?",
+        "How long should trip history be kept after a trip?"
+      ]
+    },
+    {
+      "id": "kisanpulse-ai",
+      "title": "KisanPulse AI",
+      "original_request": "Build a dashboard that shows current mandi prices. Let users filter by market and commodity. Show the date of each reported price. Keep the dashboard useful when the live source is unavailable.",
+      "requirements_payload": {
+        "items": [
+          {
+            "description": "Add market and commodity filters.",
+            "status": "confirmed",
+            "source_quote": "Let users filter by market and commodity."
+          },
+          {
+            "description": "Display the reporting date for each price.",
+            "status": "confirmed",
+            "source_quote": "Show the date of each reported price."
+          },
+          {
+            "description": "Define how recent a price must be to count as current.",
+            "status": "unclear",
+            "source_quote": "Build a dashboard that shows current mandi prices."
+          },
+          {
+            "description": "Choose the data source to use during a live outage.",
+            "status": "missing",
+            "source_quote": null
+          }
+        ]
+      },
+      "follow_up_questions": [
+        "At what age should a price be labeled stale?",
+        "Which cached or alternative data source can be shown during an outage?"
+      ]
+    },
+    {
+      "id": "omni",
+      "title": "Omni",
+      "original_request": "Build a chatbot workspace with separate project spaces. Let users add text reference files to each project. Support Markdown export. Make the workspace easy for teams to use.",
+      "requirements_payload": {
+        "items": [
+          {
+            "description": "Keep chats and references in separate project spaces.",
+            "status": "confirmed",
+            "source_quote": "Build a chatbot workspace with separate project spaces."
+          },
+          {
+            "description": "Allow text reference files in each project.",
+            "status": "confirmed",
+            "source_quote": "Let users add text reference files to each project."
+          },
+          {
+            "description": "Support Markdown export.",
+            "status": "confirmed",
+            "source_quote": "Support Markdown export."
+          },
+          {
+            "description": "Clarify whether team use requires shared projects or individual workspaces.",
+            "status": "unclear",
+            "source_quote": "Make the workspace easy for teams to use."
+          },
+          {
+            "description": "Set a size limit for uploaded reference files.",
+            "status": "missing",
+            "source_quote": null
+          }
+        ]
+      },
+      "follow_up_questions": [
+        "Should team members share project spaces or keep separate workspaces?",
+        "What file size limit should apply?"
+      ]
+    }
+  ]
+}
