@@ -1,0 +1,134 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Satoshi', system-ui, -apple-system, sans-serif;
+    font-weight: 500;
+    color: #000000;
+    background-color: #ffffff;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: 'Satoshi', system-ui, -apple-system, sans-serif;
+    font-weight: 500;
+    color: #000000;
+    background-color: #ffffff;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: 'Cabinet Grotesk', system-ui, -apple-system, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+
+  *:focus-visible {
+    outline: 3px solid #000000;
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .bg-yellow-dots {
+    background-color: #ffe17c;
+    background-image: radial-gradient(rgba(0, 0, 0, 0.1) 2px, transparent 2px);
+    background-size: 32px 32px;
+  }
+
+  .text-outlined {
+    -webkit-text-stroke: 2px #000000;
+    color: transparent;
+  }
+
+  .btn-brutal {
+    border: 2px solid #000000;
+    border-radius: 0.75rem;
+    box-shadow: 4px 4px 0 #000000;
+    transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+      box-shadow 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+      background-color 0.15s ease;
+  }
+
+  .btn-brutal:not(:disabled):hover,
+  .btn-brutal:not(:disabled):active {
+    transform: translate(4px, 4px);
+    box-shadow: none;
+  }
+
+  .btn-brutal-lg {
+    padding: 1rem 2rem;
+    border: 2px solid #000000;
+    border-radius: 0.75rem;
+    box-shadow: 8px 8px 0 #000000;
+    transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  .btn-brutal-lg:not(:disabled):hover,
+  .btn-brutal-lg:not(:disabled):active {
+    transform: translate(4px, 4px);
+    box-shadow: 4px 4px 0 #000000;
+  }
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes brutal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-brutal-spin {
+  animation: brutal-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
