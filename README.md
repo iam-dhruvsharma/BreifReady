@@ -24,3 +24,9 @@ Open [Swagger UI](http://127.0.0.1:8765/docs). The frontend can use `http://127.
 The [initial migration](supabase/migrations/20261210000000_create_briefready_schema.sql) sets up projects, requirements, saved briefs, row-level security, and the requirements replacement function.
 
 Apply this baseline to a fresh Supabase development database. The shared development project already has BriefReady tables. Before adopting migration tracking there, verify that its schema matches this baseline and reconcile the migration history. The baseline creates objects and should only be applied once per database.
+## API checks run in Swagger
+
+- Created `Test Website` as a signed-in user. `POST /projects` returned 201.
+- Listed saved projects. `GET /projects` returned 200 and included `Test Website`.
+- Submitted a source quote absent from the original request. The requirements endpoint returned 422.
+- Next check: create and reopen a project from the React frontend.
