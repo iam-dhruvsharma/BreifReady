@@ -1,0 +1,850 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import EntryExperience from "./EntryExperience.jsx";
+import {
+  AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
+  Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
+  FileCheck2, FileText, FolderKanban, LayoutDashboard,
+  LoaderCircle, Menu, MessageCircle, MoreHorizontal, Plus, Search, Settings, ShieldCheck,
+  Sparkles, X, Zap
+} from "lucide-react";
+
+const PROJECTS_STORAGE_KEY = "briefready-projects";
+const ANALYSIS_API_URL = import.meta.env.VITE_ANALYSIS_API_URL;
+const ANALYSIS_STATUSES = ["Confirmed", "Unclear", "Missing"];
+
+function parseAnalysisResponse(payload) {
+  if (!payload || !Array.isArray(payload.findings)) {
+    throw new Error("The analysis response must include a findings array.");
+  }
+
+  const findings = payload.findings.map((finding, index) => {
+    if (
+      !finding ||
+      typeof finding.title !== "string" ||
+      !finding.title.trim() ||
+      typeof finding.explanation !== "string" ||
+      !finding.explanation.trim() ||
+      !ANALYSIS_STATUSES.includes(finding.status) ||
+      (finding.evidence !== undefined && typeof finding.evidence !== "string")
+    ) {
+      throw new Error(`Analysis finding ${index + 1} has an invalid format.`);
+    }
+
+    return {
+      id: finding.id ?? index,
+      title: finding.title,
+      detail: finding.explanation,
+      status: finding.status,
+      evidence: finding.evidence || "",
+    };
+  });
+
+  const readText = (key) => {
+    const value = payload[key];
+    if (value === undefined) return "";
+    if (typeof value !== "string") throw new Error(`Analysis field "${key}" must be a string.`);
+    return value;
+  };
+  const readTextList = (key) => {
+    const value = payload[key];
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+      throw new Error(`Analysis field "${key}" must be an array of strings.`);
+    }
+    return value.filter((item) => item.trim());
+  };
+
+  return {
+    findings,
+    briefData: {
+      description: readText("projectDescription"),
+      objectives: readTextList("objectives"),
+      scope: readTextList("scopeOfWork"),
+      deliverables: readTextList("deliverables"),
+      timeline: readText("timeline"),
+      budget: readText("budget"),
+      resources: readTextList("resources"),
+      constraints: readTextList("constraints"),
+    },
+  };
+}
+
+function getQuestionCategory(finding) {
+  const text = `${finding.title} ${finding.detail}`.toLowerCase();
+  if (/timeline|deadline|launch|schedule|date/.test(text)) return "Timeline";
+  if (/budget|cost|price|fee|spend/.test(text)) return "Budget";
+  if (/design|brand|visual|style|colour|color|layout/.test(text)) return "Design";
+  if (/content|copy|text|image|photo|product description/.test(text)) return "Content";
+  if (/technical|platform|hosting|integration|security|responsive|browser|technology/.test(text)) return "Technical Requirements";
+  return "Functionality";
+}
+
+function questionsFromFindings(findings) {
+  return findings
+    .filter((finding) => finding.status === "Unclear" || finding.status === "Missing")
+    .map((finding) => ({
+      id: `analysis-${finding.id}`,
+      sourceFindingId: finding.id,
+      source: "analysis",
+      text: `Could you share more details about ${finding.title.toLowerCase()}?`,
+      category: getQuestionCategory(finding),
+      rationale: finding.detail,
+      answer: "",
+      sent: false,
+    }));
+}
+
+function hasQuestionAnswer(question) {
+  return Boolean(question.text?.trim() && question.answer?.trim());
+}
+
+function readSavedProjects() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PROJECTS_STORAGE_KEY) || "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+function App() {
+  const [page, setPage] = useState("landing");
+  const [projects, setProjects] = useState(readSavedProjects);
+  const [activeProject, setActiveProject] = useState(null);
+  const requirements = Array.isArray(activeProject?.analysis) ? activeProject.analysis : [];
+  const deliverables = Array.isArray(activeProject?.deliverables) ? activeProject.deliverables : [];
+  const [questions, setQuestions] = useState([]);
+  const [request, setRequest] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [clientName, setClientName] = useState("");
+  const [toast, setToast] = useState("");
+  const [mobileNav, setMobileNav] = useState(false);
+  const [filter, setFilter] = useState("All");
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+    } catch {
+      notify("This browser could not save your briefs locally.");
+    }
+  }, [projects]);
+
+  useEffect(() => {
+    if (!activeProject) return;
+    setActiveProject((project) => project?.id === activeProject.id ? { ...project, questions } : project);
+    setProjects((old) => old.map((project) => project.id === activeProject.id ? { ...project, questions } : project));
+  }, [activeProject?.id, questions]);
+
+  const notify = (message) => {
+    setToast(message);
+    window.clearTimeout(window.__briefReadyToast);
+    window.__briefReadyToast = window.setTimeout(() => setToast(""), 2600);
+  };
+
+  const navigate = (next) => {
+    setPage(next);
+    setMobileNav(false);
+  };
+
+  const createProject = (event) => {
+    event.preventDefault();
+    const now = new Date().toISOString();
+    const project = {
+      id: Date.now(), name: projectName.trim(), client: clientName.trim() || "New client",
+      status: "Draft", updated: "Just now", createdAt: now, updatedAt: now,
+      progress: 0, category: "New project", request
+    };
+    if (!project.name) return;
+    setProjects((old) => [project, ...old]);
+    setActiveProject(project);
+    setQuestions([]);
+    setProjectName("");
+    setClientName("");
+    navigate("request");
+  };
+
+  const openProject = (project) => {
+    setActiveProject(project);
+    setRequest(project.request || "");
+    setProjectName(project.name || "");
+    setClientName(project.client === "Client not specified" ? "" : project.client || "");
+    setQuestions(Array.isArray(project.questions)
+      ? project.questions
+      : Array.isArray(project.analysis) ? questionsFromFindings(project.analysis) : []);
+    navigate("overview");
+  };
+
+  const startAnalysis = (event) => {
+    event.preventDefault();
+    if (!request.trim()) {
+      notify("Add the client’s message before reviewing requirements.");
+      return;
+    }
+    if (!projectName.trim()) {
+      notify("Add a project name before continuing.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const project = activeProject
+      ? { ...activeProject, name: projectName.trim(), client: clientName.trim() || "Client not specified", request, analysis: null, briefData: null, deliverables: (activeProject.deliverables || []).filter((item) => item.source !== "analysis"), analysisStatus: "pending", briefStatus: "Draft", updated: "Just now", updatedAt: now }
+      : {
+          id: Date.now(),
+          name: projectName.trim() || "Untitled brief",
+          client: clientName.trim() || "Client not specified",
+          status: "Draft",
+          updated: "Just now",
+          createdAt: now,
+          updatedAt: now,
+          progress: 0,
+          category: "New brief",
+          request,
+          analysis: null,
+          briefData: null,
+          analysisStatus: "pending",
+          briefStatus: "Draft",
+        };
+    setActiveProject(project);
+    setProjects((old) => [project, ...old.filter((item) => item.id !== project.id)]);
+    setQuestions((old) => activeProject ? old.filter((question) => question.source !== "analysis") : []);
+    navigate("analysis");
+  };
+
+  const saveAnalysisResult = useCallback((projectId, findings, briefData) => {
+    if (projectId === null || projectId === undefined) return;
+    const updateProject = (project) => {
+      if (project?.id !== projectId) return project;
+      const currentDeliverables = Array.isArray(project.deliverables) ? project.deliverables : [];
+      const previousGenerated = new Map(currentDeliverables.filter((item) => item.source === "analysis").map((item) => [item.title, item]));
+      const generatedDeliverables = briefData.deliverables.map((title, index) => {
+        const previous = previousGenerated.get(title);
+        return { id: previous?.id || `analysis-deliverable-${index}`, title, completed: previous?.completed || false, source: "analysis" };
+      });
+      const customDeliverables = currentDeliverables.filter((item) => item.source !== "analysis");
+      return {
+        ...project,
+        analysis: findings,
+        briefData,
+        deliverables: [...generatedDeliverables, ...customDeliverables],
+        analysisStatus: "complete",
+      };
+    };
+    setActiveProject(updateProject);
+    setProjects((old) => old.map(updateProject));
+    setQuestions((old) => {
+      const previous = new Map(old.filter((question) => question.source === "analysis").map((question) => [question.sourceFindingId, question]));
+      const customQuestions = old
+        .filter((question) => question.source !== "analysis")
+        .map((question) => ({ ...question, source: "custom" }));
+      const generatedQuestions = questionsFromFindings(findings).map((question) => {
+        const saved = previous.get(question.sourceFindingId);
+        return saved ? { ...question, text: saved.text, category: saved.category, answer: saved.answer, sent: saved.sent } : question;
+      });
+      return [...generatedQuestions, ...customQuestions];
+    });
+  }, []);
+
+  const updateBriefProject = useCallback((projectId, changes) => {
+    if (projectId === null || projectId === undefined) return;
+    setActiveProject((project) => project?.id === projectId ? { ...project, ...changes } : project);
+    setProjects((old) => old.map((project) => project.id === projectId ? { ...project, ...changes } : project));
+  }, []);
+
+  const saveAnalysisStatus = useCallback((projectId, status) => {
+    if (projectId === null || projectId === undefined) return;
+    setActiveProject((project) => project?.id === projectId ? { ...project, analysisStatus: status } : project);
+    setProjects((old) => old.map((project) => project.id === projectId ? { ...project, analysisStatus: status } : project));
+  }, []);
+
+  const saveBrief = (projectId) => {
+    setProjects((old) => old.map((project) => project.id === projectId
+      ? { ...project, briefStatus: "Ready for Review", updated: "Just now", updatedAt: new Date().toISOString() }
+      : project));
+    setActiveProject((project) => project?.id === projectId
+      ? { ...project, briefStatus: "Ready for Review", updated: "Just now", updatedAt: new Date().toISOString() }
+      : project);
+    notify("Brief marked ready for review and saved on this device.");
+  };
+
+  const addQuestion = () => {
+    setQuestions((old) => [...old, {
+      id: `custom-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+      source: "custom",
+      text: "",
+      category: "Functionality",
+      rationale: "Added manually.",
+      answer: "",
+      sent: false,
+    }]);
+  };
+
+  const navItems = [
+    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "request", label: "Create New Brief", icon: Plus },
+    { id: "projects", label: "My Briefs", icon: FolderKanban },
+  ];
+
+  const pageTitle = {
+    dashboard: "Dashboard", projects: "My Briefs", create: "Create a project",
+    request: "Create a New Brief", overview: "Project overview", analysis: "Analysis Results",
+    questions: "Clarification questions", client: "Client interview", brief: "Final project brief"
+  }[page] || "Overview";
+
+  if (["landing", "login", "signup"].includes(page)) {
+    return <EntryExperience page={page} navigate={navigate} onAuthenticate={() => navigate("dashboard")} />;
+  }
+
+  return (
+    <div className="app-shell">
+      <div className="ambient ambient-one" />
+      <div className="ambient ambient-two" />
+      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+        <div className="brand">
+          <div className="brand-mark"><CommandMark /></div>
+          <span>brief<span className="brand-light">ready</span></span>
+          <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18}/></button>
+        </div>
+        <div className="workspace-switcher">
+          <div className="workspace-avatar">J</div>
+          <div className="workspace-copy"><strong>Personal workspace</strong><span>Free plan</span></div>
+          <ChevronDown size={15} className="muted-icon"/>
+        </div>
+        <div className="nav-label">WORKSPACE</div>
+        <nav className="side-nav">
+          {navItems.map(({ id, label, icon: Icon }) => (
+            <button key={id} className={`nav-item ${page === id || (id === "projects" && ["create","overview","analysis","questions","client","brief"].includes(page)) ? "active" : ""}`} onClick={() => navigate(id === "request" ? "request" : id)}>
+              <Icon size={17}/><span>{label}</span>
+              {id === "questions" && <span className="nav-count">{questions.length}</span>}
+            </button>
+          ))}
+        </nav>
+        <div className="nav-label tools-label">TOOLS</div>
+        <button className="nav-item" onClick={() => notify("Settings will be connected in a later iteration.")}><Settings size={17}/><span>Settings</span></button>
+        <button className="nav-item" onClick={() => notify("Help centre is coming soon.")}><CircleHelp size={17}/><span>Help centre</span></button>
+        <div className="sidebar-bottom">
+          <div className="upgrade-card">
+            <div className="upgrade-icon"><Zap size={15}/></div>
+            <strong>Make every brief clearer.</strong>
+            <p>Keep decisions, scope and deliverables in one place.</p>
+            <button onClick={() => notify("You're already exploring BriefReady.")}>Explore workspace <ArrowUpRight size={13}/></button>
+          </div>
+          <div className="profile-row">
+            <div className="profile-avatar">JS</div>
+            <div className="profile-copy"><strong>Jyoti Singh</strong><span>Freelancer</span></div>
+            <MoreHorizontal size={18} className="muted-icon"/>
+          </div>
+        </div>
+      </aside>
+
+      {mobileNav && <button className="mobile-scrim" onClick={() => setMobileNav(false)} aria-label="Close navigation"/>}
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={19}/></button>
+            <span className="breadcrumb">Workspace</span><span className="crumb-slash">/</span><span className="breadcrumb-current">{pageTitle}</span>
+          </div>
+          <div className="topbar-actions">
+            <div className="system-status"><span className="status-dot"/> All systems normal</div>
+            <button className="icon-button notification-button" onClick={() => notify("You're all caught up.")} aria-label="Notifications"><Bell size={17}/><i/></button>
+            <div className="top-avatar">JS</div>
+          </div>
+        </header>
+
+        <div className="content-wrap">
+          <div key={page} className={`page-transition page-transition-${page}`}>
+          {page === "dashboard" && <Dashboard projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject} onNavigate={navigate}/>}
+          {page === "projects" && <Projects projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject}/>}
+          {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
+          {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
+          {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate("questions")} onBrief={() => navigate("brief")}/>}
+          {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onQuestions={() => navigate("questions")} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
+          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate("analysis")} onBrief={() => navigate("brief")}/>}
+          {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
+          {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onUpdate={(changes) => updateBriefProject(activeProject?.id, changes)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
+          </div>
+          <footer className="footer"><span>BRIEFREADY <span className="footer-sep">/</span> CLARITY BEFORE YOU CREATE</span><span>Built for better project conversations <span className="emerald">✳</span></span></footer>
+        </div>
+      </main>
+      {toast && <div className="toast"><Check size={16}/>{toast}</div>}
+    </div>
+  );
+}
+
+function CommandMark() {
+  return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true"><path d="M8 4.5a3.5 3.5 0 1 0 0 7h8a3.5 3.5 0 1 0-3.5-3.5v8a3.5 3.5 0 1 0 3.5-3.5H8a3.5 3.5 0 1 0 3.5 3.5v-8A3.5 3.5 0 1 0 8 11.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg>;
+}
+
+function Eyebrow({ children, dot = false }) {
+  return <div className="eyebrow">{dot && <span className="pulse-dot"/>}{children}</div>;
+}
+
+function PageHeading({ eyebrow, title, description, action }) {
+  return <div className="page-heading">
+    <div><Eyebrow dot>{eyebrow}</Eyebrow><h1>{title}</h1><p>{description}</p></div>
+    {action}
+  </div>;
+}
+
+function Button({ children, variant = "primary", onClick, icon: Icon, type = "button", disabled = false }) {
+  return <button type={type} className={`button button-${variant}`} onClick={onClick} disabled={disabled}>{Icon && <Icon size={16}/>}<span>{children}</span></button>;
+}
+
+function formatProjectDate(project) {
+  const value = project.updatedAt || project.createdAt;
+  if (!value) return "Date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function Dashboard({ projects, onCreate, onOpen, onNavigate }) {
+  return <>
+    <section className="dashboard-welcome surface-card">
+      <div className="welcome-copy">
+        <Eyebrow dot>YOUR BRIEFREADY WORKSPACE</Eyebrow>
+        <h1>Turn client conversations<br/><em>into clear project briefs.</em></h1>
+        <p>Organise requirements, identify missing information and shape a useful next step with AI.</p>
+        <Button onClick={onCreate} icon={Plus}>Create New Brief</Button>
+      </div>
+      <div className="welcome-note"><div className="welcome-note-icon"><ShieldCheck size={19}/></div><strong>Clarity before you create.</strong><span>Keep the client’s words close while you turn them into decisions, questions and a working brief.</span></div>
+    </section>
+
+    <section className="dashboard-create-card">
+      <div className="create-card-icon"><FileText size={20}/></div>
+      <div><Eyebrow>START HERE</Eyebrow><h2>Start a New Project Brief</h2><p>Paste your client’s message and let BriefReady organise the requirements.</p></div>
+      <Button onClick={onCreate} icon={ArrowRight}>Create New Brief</Button>
+    </section>
+
+    <section className="section-block recent-briefs">
+      <div className="section-head"><div><Eyebrow>YOUR WORKSPACE</Eyebrow><h2>Recent briefs</h2></div>{projects.length > 0 && <button className="text-link" onClick={() => onNavigate("projects")}>My Briefs <ArrowUpRight size={14}/></button>}</div>
+      {projects.length > 0 ? <div className="recent-brief-list">{projects.slice().sort((a,b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0)).slice(0,3).map((project) => <button className="recent-brief-row" key={project.id} onClick={() => onOpen(project)}>
+        <span className="recent-brief-icon"><FileText size={17}/></span><span className="recent-brief-title"><strong>{project.name}</strong><small>{formatProjectDate(project)}</small></span><span className={`brief-status ${project.status === "Completed" ? "is-complete" : "is-draft"}`}>{project.status === "Completed" ? "Completed" : "Draft"}</span><ArrowUpRight size={16} className="muted-icon"/>
+      </button>)}</div> : <div className="brief-empty-state"><div className="empty-file-icon"><FileText size={20}/></div><div><strong>No briefs yet.</strong><p>Your generated project briefs will appear here.</p></div><Button variant="outline" onClick={onCreate} icon={Plus}>Create Your First Brief</Button></div>}
+    </section>
+
+    <section className="section-block how-it-works">
+      <div className="section-head"><div><Eyebrow>THREE SIMPLE STEPS</Eyebrow><h2>How BriefReady works</h2></div></div>
+      <div className="how-steps">
+        <article><span className="step-number">01</span><div className="how-step-icon"><ClipboardList size={17}/></div><h3>Paste</h3><p>Add the client’s message or project requirements.</p></article>
+        <article><span className="step-number">02</span><div className="how-step-icon"><Sparkles size={17}/></div><h3>Analyse</h3><p>AI identifies confirmed, unclear and missing information.</p></article>
+        <article><span className="step-number">03</span><div className="how-step-icon"><FileCheck2 size={17}/></div><h3>Generate</h3><p>Get an editable brief, clarification questions and checklist.</p></article>
+      </div>
+    </section>
+  </>;
+}
+
+function StatCard({ label, value, note, icon: Icon, trend }) {
+  return <div className="stat-card shimmer"><div className="stat-top"><span>{label}</span><Icon size={16}/></div><div className="stat-value">{value}</div><div className="stat-bottom"><span>{note}</span><small>{trend}</small></div></div>;
+}
+
+function ProjectTable({ projects, onOpen }) {
+  return <div className="table-card"><div className="table-head"><span>PROJECT</span><span>STATUS</span><span>PROGRESS</span><span>UPDATED</span><span/></div>
+    {projects.map((p) => <button className="project-row" key={p.id} onClick={() => onOpen(p)}>
+      <span className="project-name-cell"><span className="project-symbol"><FileText size={16}/></span><span><strong>{p.name}</strong><small>{p.client} <i/> {p.category}</small></span></span>
+      <span><StatusPill status={p.status}/></span>
+      <span className="progress-cell"><span className="progress-track"><i style={{width:`${p.progress}%`}}/></span><small>{p.progress}%</small></span>
+      <span className="updated-cell">{formatProjectDate(p)}</span><ArrowUpRight size={16} className="row-arrow"/>
+    </button>)}
+  </div>;
+}
+
+function StatusPill({ status }) {
+  const cls = status.toLowerCase().replaceAll(" ","-");
+  return <span className={`status-pill status-${cls}`}><i/>{status}</span>;
+}
+
+function Projects({ projects, onCreate, onOpen }) {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => projects.filter(p => `${p.name} ${p.client}`.toLowerCase().includes(query.toLowerCase())), [projects, query]);
+  return <>
+    <PageHeading eyebrow="PROJECT LIBRARY" title={<>Your work, <em>organised.</em></>} description="Every conversation, decision and deliverable — in one workspace." action={<Button onClick={onCreate} icon={Plus}>Create project</Button>}/>
+    <div className="toolbar"><div className="search-box"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects..."/></div><span className="result-count">{filtered.length} PROJECTS</span></div>
+    {filtered.length > 0 ? <ProjectTable projects={filtered} onOpen={onOpen}/> : <div className="brief-empty-state library-empty"><div className="empty-file-icon"><FileText size={20}/></div><div><strong>{query ? "No briefs match that search." : "No briefs yet."}</strong><p>{query ? "Try another project name." : "Your generated project briefs will appear here."}</p></div>{!query && <Button variant="outline" onClick={onCreate} icon={Plus}>Create Your First Brief</Button>}</div>}
+  </>;
+}
+
+function CreateProject({ onSubmit, name, setName, client, setClient, onCancel }) {
+  return <div className="form-page narrow">
+    <button className="back-link" onClick={onCancel}><ArrowLeft size={15}/> Back to overview</button>
+    <PageHeading eyebrow="NEW WORKSPACE" title={<>Start with <em>the basics.</em></>} description="Add a few details to create a home for this client conversation."/>
+    <form className="surface-card form-card" onSubmit={onSubmit}>
+      <div className="form-section-title"><span className="number-chip">01</span><div><strong>Project details</strong><small>Give this project a clear identity.</small></div></div>
+      <label>Project name <span className="required">*</span><input required value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. E-commerce website redesign"/></label>
+      <label>Client or organisation<input value={client} onChange={e=>setClient(e.target.value)} placeholder="e.g. Maya Studios"/></label>
+      <label>Project type<select defaultValue=""><option value="" disabled>Select a category</option><option>Website</option><option>Mobile application</option><option>Branding</option><option>UI/UX design</option><option>Other</option></select></label>
+      <div className="form-actions"><Button variant="ghost" onClick={onCancel}>Cancel</Button><Button type="submit" icon={ArrowRight}>Continue to request</Button></div>
+    </form>
+  </div>;
+}
+
+const exampleRequest = "Hey! We're thinking about refreshing our online shop sometime in the next couple of months. It feels a bit dated and customers have mentioned it's hard to use on their phones. We sell handmade skincare, maybe around 40 products to start, and we'd love the site to feel more natural and less clinical. We aren't sure what the budget should be yet. Could you also take a look at subscriptions? We currently handle those manually, and ideally we'd like to launch before our summer campaign if that's realistic.";
+
+function RequestPage({ request, setRequest, name, setName, client, setClient, onAnalyze, onBack }) {
+  const [exampleExpanded, setExampleExpanded] = useState(false);
+  const characters = request.length;
+
+  return <div className="form-page brief-form-page">
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to workspace</button>
+    <PageHeading eyebrow="CREATE NEW BRIEF" title="Create a New Brief" description="Turn your client's message into a clear, structured project brief."/>
+    <form className="new-brief-form" onSubmit={onAnalyze}>
+      <section className="surface-card brief-details-card">
+        <div className="form-section-title"><span className="number-chip">01</span><div><strong>Project details</strong><small>Give this client request a name.</small></div></div>
+        <div className="request-meta-grid">
+          <label>Project Name <span className="required">*</span><input required value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. E-commerce Website for a Clothing Brand"/></label>
+          <label>Client Name <span className="optional-label">OPTIONAL</span><input value={client} onChange={e=>setClient(e.target.value)} placeholder="e.g. Maya Studios"/></label>
+        </div>
+      </section>
+      <section className="surface-card request-editor brief-request-card">
+        <div className="brief-request-heading">
+          <div className="form-section-title"><span className="number-chip">02</span><div><strong>Client Request Input</strong><small>Paste the original message, email or call notes.</small></div></div>
+          <FileText size={17} className="brief-request-icon"/>
+        </div>
+        <label className="request-label" htmlFor="client-request">Client message <span className="required">*</span></label>
+        <textarea id="client-request" required value={request} onChange={e=>setRequest(e.target.value)} placeholder="Paste your client's message here... Include all the details they shared, even if they're unclear or incomplete." rows={12} aria-describedby="request-help request-count"/>
+        <div className="editor-footer" id="request-count"><span>{characters.toLocaleString()} characters</span><span>{request.trim().split(/\s+/).filter(Boolean).length} words</span></div>
+        <p className="request-help" id="request-help">Don't worry about organising the message. BriefReady will identify the important details for you.</p>
+        <div className="example-input">
+          <button type="button" className="example-toggle" aria-expanded={exampleExpanded} onClick={() => { setRequest(exampleRequest); setExampleExpanded(expanded => !expanded); }}>
+            <ChevronDown size={15} className={exampleExpanded ? "example-chevron is-expanded" : "example-chevron"}/> Try an example
+          </button>
+          {exampleExpanded && <p className="example-preview">A slightly vague request about refreshing an online shop, mobile usability, subscriptions and a hoped-for launch date.</p>}
+        </div>
+        <div className="brief-submit-row">
+          <span className="submit-hint"><ShieldCheck size={14}/> Your original message stays attached to this brief.</span>
+          <Button type="submit" icon={Sparkles} disabled={!request.trim()}>Analyse Request</Button>
+        </div>
+      </section>
+    </form>
+  </div>;
+}
+
+function AnalysisResults({ project, onBack, onQuestions, onAnalysisResult, onAnalysisStatus }) {
+  const [attempt, setAttempt] = useState(0);
+  const [analysis, setAnalysis] = useState(() => Array.isArray(project?.analysis)
+    ? { status: "complete", findings: project.analysis }
+    : { status: "pending", findings: [] });
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const updateStatus = (next) => {
+      setAnalysis(next);
+      onAnalysisStatus(project?.id, next.status);
+    };
+
+    if (!project?.request?.trim()) {
+      updateStatus({ status: "empty", findings: [] });
+    } else if (Array.isArray(project.analysis)) {
+      setAnalysis({ status: "complete", findings: project.analysis });
+    } else if (!ANALYSIS_API_URL) {
+      updateStatus({ status: "pending", findings: [] });
+    } else {
+      updateStatus({ status: "loading", findings: [] });
+      fetch(ANALYSIS_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectName: project.name,
+          clientName: project.client,
+          message: project.request,
+        }),
+        signal: controller.signal,
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error(`Analysis request failed with status ${response.status}.`);
+          return response.json();
+        })
+        .then(parseAnalysisResponse)
+        .then(({ findings, briefData }) => {
+          if (cancelled) return;
+          setAnalysis({ status: "complete", findings });
+          onAnalysisResult(project.id, findings, briefData);
+        })
+        .catch((error) => {
+          if (cancelled || error.name === "AbortError") return;
+          updateStatus({ status: "error", findings: [], message: error.message || "The analysis request failed." });
+        });
+    }
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.id, project?.name, project?.request]);
+
+  const counts = ANALYSIS_STATUSES.map((status) => ({
+    status,
+    count: analysis.findings.filter((finding) => finding.status === status).length,
+  }));
+  const statusLabels = {
+    complete: "Analysis Complete",
+    loading: "Analysing Request",
+    pending: "Analysis Pending",
+    error: "Analysis Error",
+    empty: "Request Unavailable",
+  };
+
+  return <>
+    <PageHeading
+      eyebrow="ANALYSIS RESULTS"
+      title="Analysis Results"
+      description="Here's what we understood from your client's request."
+      action={<span className={`analysis-status status-${analysis.status}`}><i/>{statusLabels[analysis.status]}</span>}
+    />
+    <div className="analysis-project-name"><span>PROJECT</span><strong>{project?.name || "Untitled brief"}</strong></div>
+    <div className="review-summary analysis-summary">
+      {counts.map(({ status, count }) => <div className={`review-count count-${status.toLowerCase()}`} key={status}>
+        <span>{status}</span><strong>{analysis.status === "complete" ? String(count).padStart(2, "0") : "—"}</strong>
+      </div>)}
+    </div>
+    <section className="analysis-breakdown">
+      <div className="section-head"><div><Eyebrow>ANALYSIS</Eyebrow><h2>Requirement Breakdown</h2></div></div>
+      {analysis.status === "complete" && analysis.findings.length > 0 && <div className="review-list">
+        {analysis.findings.map((finding, index) => <article className="requirement-card surface-card" key={finding.id}>
+          <div className="requirement-index">{String(index + 1).padStart(2, "0")}</div>
+          <div className="requirement-content">
+            <div className="requirement-title-row"><h3>{finding.title}</h3><StatusPill status={finding.status}/></div>
+            <p>{finding.detail}</p>
+            <div className="source-quote"><span>ORIGINAL MESSAGE EVIDENCE</span>
+              {finding.evidence
+                ? <blockquote>{finding.evidence}</blockquote>
+                : <p className="missing-evidence">{finding.status === "Missing" ? "No supporting phrase — this detail was not provided in the message." : "The analysis did not return a supporting message excerpt."}</p>}
+            </div>
+          </div>
+        </article>)}
+      </div>}
+      {analysis.status === "complete" && analysis.findings.length === 0 && <div className="surface-card analysis-state-card analysis-empty-state"><FileText size={18}/><div><strong>No requirements were returned.</strong><p>The analysis completed without extracting any findings from this request.</p></div></div>}
+      {analysis.status === "pending" && <div className="surface-card analysis-state-card"><Sparkles size={18}/><div><strong>Analysis is pending.</strong><p>The analysis service isn't configured, so no findings are displayed. Your original request remains available below.</p></div></div>}
+      {analysis.status === "loading" && <div className="surface-card analysis-state-card" role="status"><LoaderCircle size={18} className="analysis-spinner"/><div><strong>Analysing your client's request…</strong><p>We're checking the message for specified, unclear and missing details.</p></div></div>}
+      {analysis.status === "error" && <div className="surface-card analysis-state-card analysis-error-state" role="alert"><AlertCircle size={18}/><div><strong>We couldn't analyse this request.</strong><p>{analysis.message}</p><button className="analysis-retry" type="button" onClick={() => setAttempt((value) => value + 1)}>Try again</button></div></div>}
+      {analysis.status === "empty" && <div className="surface-card analysis-state-card analysis-error-state" role="alert"><AlertCircle size={18}/><div><strong>No client request is available.</strong><p>Go back and add the original client message before viewing analysis results.</p></div></div>}
+    </section>
+    <details className="surface-card analysis-original-card">
+      <summary><span><FileText size={16}/> Original Client Message</span><ChevronDown size={15} className="original-message-chevron"/></summary>
+      <pre>{project?.request || "No original client message is available."}</pre>
+    </details>
+    <div className="analysis-actions">
+      <Button variant="outline" onClick={onBack} icon={ArrowLeft}>Back to Edit Request</Button>
+      <Button onClick={onQuestions} icon={ArrowRight}>Review Clarification Questions</Button>
+    </div>
+  </>;
+}
+
+function ProjectOverview({ project, requirements, questionCount, onAnalyze, onQuestions, onBrief }) {
+  const progress = project?.progress ?? 0;
+  const openCount = requirements.filter((item) => item.status !== "Confirmed").length;
+  return <>
+    <button className="back-link" onClick={onBrief}><ArrowLeft size={15}/> Project workspace</button>
+    <PageHeading eyebrow="PROJECT WORKSPACE" title={<>{project?.name || "Project overview"}</>} description={`${project?.client || "Client"} · Last updated ${project?.updated || "just now"}`} action={<Button onClick={onAnalyze} icon={Sparkles}>Review requirements</Button>}/>
+    <div className="overview-grid">
+      <div className="surface-card overview-main"><Eyebrow>PROJECT SNAPSHOT</Eyebrow><h2>Move from conversation<br/>to <em>clear decisions.</em></h2><p>Review what is known, identify what needs a decision and prepare a focused client conversation.</p><div className="overview-actions"><button onClick={onAnalyze}><FileCheck2 size={17}/><span><strong>Review requirements</strong><small>Confirmed, unclear and missing details</small></span><ArrowRight size={16}/></button><button onClick={onQuestions}><MessageCircle size={17}/><span><strong>Prepare questions</strong><small>Resolve open decisions with the client</small></span><ArrowRight size={16}/></button><button onClick={onBrief}><ClipboardList size={17}/><span><strong>View final brief</strong><small>Review scope and deliverables</small></span><ArrowRight size={16}/></button></div></div>
+      <div className="surface-card overview-side"><Eyebrow>COMPLETION</Eyebrow><div className="progress-ring" style={{background:`conic-gradient(#10b981 0 ${progress}%,#252c27 ${progress}% 100%)`}}><div><strong>{progress}%</strong><small>progress</small></div></div><div className="ring-legend"><span><i className="legend-green"/> Reviewed</span><span><i className="legend-muted"/> Remaining</span></div><div className="side-divider"/><div className="mini-stat"><span>Requirements</span><strong>{String(requirements.length).padStart(2, "0")}</strong></div><div className="mini-stat"><span>Open decisions</span><strong>{String(openCount).padStart(2, "0")}</strong></div><div className="mini-stat"><span>Questions drafted</span><strong>{String(questionCount).padStart(2, "0")}</strong></div></div>
+    </div>
+  </>;
+}
+
+const QUESTION_CATEGORIES = ["Timeline", "Budget", "Design", "Functionality", "Content", "Technical Requirements"];
+
+function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief }) {
+  const answeredCount = questions.filter(hasQuestionAnswer).length;
+  const pendingCount = questions.length - answeredCount;
+  const analysisReady = Array.isArray(project?.analysis);
+  const hasUnresolvedFindings = analysisReady && project.analysis.some((finding) => finding.status === "Unclear" || finding.status === "Missing");
+  const updateQuestion = (id, key, value) => {
+    setQuestions((old) => old.map((question) => question.id === id ? { ...question, [key]: value } : question));
+  };
+  const removeQuestion = (id) => setQuestions((old) => old.filter((question) => question.id !== id));
+
+  return <>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to Analysis</button>
+    <PageHeading
+      eyebrow="STEP 04 / 05"
+      title="Clarification Questions"
+      description="Let's clear up the details before creating your final project brief."
+      action={<div className="workflow-progress"><span>WORKFLOW PROGRESS</span><div role="progressbar" aria-label="Workflow progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="4"><i/></div><small>4 of 5</small></div>}
+    />
+    <div className="questions-project-name"><span>PROJECT</span><strong>{project?.name || "Untitled brief"}</strong></div>
+    <div className="questions-overview">
+      <div className="question-stat surface-card"><span>TOTAL QUESTIONS</span><strong>{questions.length}</strong></div>
+      <div className="question-stat surface-card answered"><span>ANSWERED</span><strong>{answeredCount}</strong></div>
+      <div className="question-stat surface-card pending"><span>PENDING</span><strong>{pendingCount}</strong></div>
+    </div>
+    <section className="questions-section">
+      <div className="questions-section-heading">
+        <div><Eyebrow>CLIENT FOLLOW-UP</Eyebrow><h2>Questions to Ask Your Client</h2></div>
+        <Button onClick={addQuestion} icon={Plus}>Add Custom Question</Button>
+      </div>
+      {!analysisReady && project?.analysisStatus === "loading" && <div className="question-state-card surface-card" role="status"><LoaderCircle className="analysis-spinner" size={17}/><span>Analysis is still running. Generated questions will appear when it completes.</span></div>}
+      {!analysisReady && project?.analysisStatus === "error" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>Analysis failed, so no generated questions are available. You can add custom questions or go back to retry.</span></div>}
+      {!analysisReady && project?.analysisStatus === "empty" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>No original client request is available, so no generated questions can be created.</span></div>}
+      {!analysisReady && !["loading", "error", "empty"].includes(project?.analysisStatus) && <div className="question-state-card surface-card"><Sparkles size={17}/><span>Analysis is pending. No generated questions are shown until there are actual Unclear or Missing findings. You can add your own questions in the meantime.</span></div>}
+      {analysisReady && questions.length === 0 && <div className="question-state-card surface-card"><Check size={17}/><span>{hasUnresolvedFindings ? "No questions are currently listed, although the analysis found details that may need follow-up. Add a custom question or return to review the findings." : "No clarification questions are needed based on the current analysis. You can still add a custom question."}</span></div>}
+      {questions.length > 0 && <div className="question-cards">
+        {questions.map((question, index) => {
+          const answered = hasQuestionAnswer(question);
+          const isCustom = question.source === "custom";
+          return <article className="surface-card clarification-card" key={question.id}>
+            <div className="clarification-card-top">
+              <span className="question-number">QUESTION {String(index + 1).padStart(2, "0")}</span>
+              <span className={`question-origin ${isCustom ? "origin-custom" : "origin-analysis"}`}>{isCustom ? "CUSTOM" : "FROM ANALYSIS"}</span>
+              <StatusPill status={answered ? "Answered" : "Pending"}/>
+              <button className="icon-button remove-button" type="button" onClick={() => removeQuestion(question.id)} aria-label={`Remove question ${index + 1}`}><X size={15}/></button>
+            </div>
+            <div className="clarification-fields">
+              <label className="clarification-field question-text-field">Question to ask
+                <textarea rows={2} value={question.text || ""} onChange={(event) => updateQuestion(question.id, "text", event.target.value)} placeholder="Write the question you want to ask the client..."/>
+              </label>
+              <label className="clarification-field">Category
+                <select value={QUESTION_CATEGORIES.includes(question.category) ? question.category : "Functionality"} onChange={(event) => updateQuestion(question.id, "category", event.target.value)}>
+                  {QUESTION_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="question-rationale"><strong>Why this matters</strong><p>{question.rationale || "Added manually for this project."}</p></div>
+            <label className="clarification-field answer-field">Client response
+              <textarea rows={3} value={question.answer || ""} onChange={(event) => updateQuestion(question.id, "answer", event.target.value)} placeholder="Record the answer you received from the client..."/>
+            </label>
+            <div className="clarification-card-footer">
+              <span className={`prepared-status ${question.sent ? "is-sent" : ""}`}><i/>{question.sent ? "Marked sent outside BriefReady" : "Prepared — not sent"}</span>
+              <button className="sent-toggle" type="button" aria-pressed={Boolean(question.sent)} onClick={() => updateQuestion(question.id, "sent", !question.sent)}>{question.sent ? "Mark as prepared" : "Mark as sent"}</button>
+            </div>
+          </article>;
+        })}
+      </div>}
+    </section>
+    <div className="question-actions">
+      <Button variant="outline" onClick={onBack} icon={ArrowLeft}>Back to Analysis</Button>
+      <Button onClick={onBrief} icon={ArrowRight}>Generate Project Brief</Button>
+    </div>
+  </>;
+}
+
+function ClientPortal({ questions, setQuestions, notify }) {
+  const [submitted,setSubmitted] = useState(false);
+  return <div className="client-page"><div className="client-brand"><div className="brand-mark"><CommandMark/></div> brief<span className="brand-light">ready</span></div><div className="client-form surface-card"><Eyebrow dot>CLIENT CLARIFICATION</Eyebrow><h1>A few details to<br/><em>get us aligned.</em></h1><p>Your answers help us confirm the project scope before work begins. It should only take a few minutes.</p>{submitted?<div className="success-state"><div><CheckCheck size={25}/></div><h2>Thanks for the clarity.</h2><p>Your responses have been recorded in this demo. The project team can now review them.</p></div>:<form onSubmit={e=>{e.preventDefault();setSubmitted(true);notify("Demo answers submitted.");}}>{questions.map((q,i)=><label className="client-question" key={q.id}><span>QUESTION {String(i+1).padStart(2,"0")} <i className={`priority-${q.priority.toLowerCase()}`}>{q.priority} PRIORITY</i></span><strong>{q.text}</strong><textarea rows={3} placeholder="Type your answer here..." onChange={e=>setQuestions(old=>old.map(x=>x.id===q.id?{...x,answer:e.target.value}:x))}/></label>)}<Button type="submit" icon={ArrowRight}>Submit answers</Button></form>}<div className="client-privacy"><ShieldCheck size={13}/> Your answers are shared only with the project team.</div></div><div className="client-bottom">POWERED BY BRIEFREADY <span>CLARITY BEFORE YOU CREATE</span></div></div>;
+}
+
+function FinalBrief({ project, requirements, questions, deliverables, onUpdate, onBack, onSave }) {
+  const analysisReady = Array.isArray(project?.analysis);
+  const briefData = project?.briefData || {};
+  const confirmed = requirements.filter((requirement) => requirement.status === "Confirmed");
+  const unresolved = requirements.filter((requirement) => (
+    requirement.status !== "Confirmed" &&
+    !questions.some((question) => question.sourceFindingId === requirement.id && hasQuestionAnswer(question))
+  ));
+  const totalDeliverables = deliverables.filter((deliverable) => deliverable.title?.trim()).length;
+  const canMarkReady = analysisReady && unresolved.length === 0 && questions.every(hasQuestionAnswer);
+  const isReady = project?.briefStatus === "Ready for Review" && canMarkReady;
+  const updateDeliverables = (update) => {
+    const next = typeof update === "function" ? update(deliverables) : update;
+    onUpdate({ deliverables: next });
+  };
+  const responseForCategory = (category) => questions
+    .filter((question) => question.category === category && hasQuestionAnswer(question))
+    .map((question) => question.answer.trim())
+    .join("\n");
+  const confirmedEvidence = (pattern) => {
+    const finding = confirmed.find((requirement) => pattern.test(`${requirement.title} ${requirement.detail}`));
+    return finding?.evidence || finding?.detail || "";
+  };
+  const timeline = briefData.timeline?.trim() || responseForCategory("Timeline") || confirmedEvidence(/timeline|deadline|launch|schedule|date/i) || "To be confirmed";
+  const budget = briefData.budget?.trim() || responseForCategory("Budget") || confirmedEvidence(/budget|cost|price|fee|spend/i) || "To be confirmed";
+  const briefStatus = isReady ? "Ready for Review" : "Draft";
+
+  const addDeliverable = () => updateDeliverables((old) => [...old, {
+    id: `custom-deliverable-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+    title: "",
+    completed: false,
+    source: "custom",
+  }]);
+
+  return <>
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to clarification questions</button>
+    <PageHeading
+      eyebrow="STEP 05 / 05"
+      title="Your Project Brief"
+      description="Your client's requirements, organised into one clear project plan."
+      action={<span className={`brief-status-indicator ${isReady ? "is-ready" : ""}`}><i/>{briefStatus}</span>}
+    />
+    <div className="brief-project-meta"><div><span>PROJECT</span><strong>{project?.name || "Untitled brief"}</strong></div><div><span>CLIENT</span><strong>{project?.client && project.client !== "Client not specified" ? project.client : "Not specified"}</strong></div></div>
+    <div className="brief-completion-overview">
+      <div className="brief-completion-stat"><span>TOTAL REQUIREMENTS</span><strong>{analysisReady ? requirements.length : "—"}</strong></div>
+      <div className="brief-completion-stat confirmed"><span>CONFIRMED</span><strong>{analysisReady ? confirmed.length : "—"}</strong></div>
+      <div className="brief-completion-stat unresolved"><span>UNRESOLVED DETAILS</span><strong>{analysisReady ? unresolved.length : "—"}</strong></div>
+      <div className="brief-completion-stat deliverable-total"><span>DELIVERABLES</span><strong>{totalDeliverables}</strong></div>
+    </div>
+    <div className="brief-toolbar"><span><FileCheck2 size={15}/> PROJECT BRIEF / {briefStatus.toUpperCase()}</span><span className="draft-label">{isReady ? "READY FOR REVIEW" : "DRAFT · REVIEW BEFORE APPROVAL"}</span></div>
+    <article className="surface-card final-document">
+      <div className="document-top"><div className="document-brand">BRIEF<span>READY</span></div><span>PROJECT SCOPE / 01</span></div>
+      <h2>{project?.name || "Project brief"}</h2>
+      <p className="document-subtitle">Prepared for {project?.client && project.client !== "Client not specified" ? project.client : "Client not specified"}</p>
+      <div className="document-rule"/>
+      <h3>01 / Project overview</h3>
+      <div className="brief-section">
+        <h4>Project name</h4><p>{project?.name || "Untitled brief"}</p>
+        <h4>Client</h4><p>{project?.client && project.client !== "Client not specified" ? project.client : "Not specified"}</p>
+        <h4>Project description</h4>
+        {briefData.description?.trim()
+          ? <p>{briefData.description}</p>
+          : project?.request
+            ? <div className="brief-source-copy"><span>ORIGINAL CLIENT REQUEST · VERBATIM</span><p>{project.request}</p></div>
+            : <p className="brief-not-provided">To be confirmed from the original client request.</p>}
+      </div>
+      <h3>02 / Project objectives</h3>
+      {briefData.objectives?.length
+        ? <ul className="brief-list">{briefData.objectives.map((objective, index) => <li key={`${index}-${objective}`}><Check size={14}/><span>{objective}</span></li>)}</ul>
+        : <p className="brief-not-provided">Objectives have not been identified in the available analysis.</p>}
+      <h3>03 / Scope of work</h3>
+      {briefData.scope?.length
+        ? <ul className="brief-list">{briefData.scope.map((item, index) => <li key={`${index}-${item}`}><Check size={14}/><span>{item}</span></li>)}</ul>
+        : confirmed.length
+          ? <div className="brief-scope-list">{confirmed.map((requirement) => <div key={requirement.id}><strong>{requirement.title}</strong><p>{requirement.detail}</p></div>)}</div>
+          : <p className="brief-not-provided">Scope of work has not been confirmed.</p>}
+      <h3>04 / Deliverables</h3>
+      <div className="brief-deliverable-list">
+        {deliverables.map((deliverable, index) => <div className="brief-deliverable-row" key={deliverable.id}>
+          <input type="checkbox" checked={Boolean(deliverable.completed)} onChange={(event) => updateDeliverables((old) => old.map((item) => item.id === deliverable.id ? { ...item, completed: event.target.checked } : item))} aria-label={`Mark ${deliverable.title || `deliverable ${index + 1}`} complete`}/>
+          <input type="text" value={deliverable.title} onChange={(event) => updateDeliverables((old) => old.map((item) => item.id === deliverable.id ? { ...item, title: event.target.value } : item))} placeholder="Describe a project deliverable" aria-label={`Deliverable ${index + 1}`}/>
+          <span className="deliverable-source">{deliverable.source === "analysis" ? "FROM ANALYSIS" : "CUSTOM"}</span>
+          <button type="button" className="deliverable-remove" onClick={() => updateDeliverables((old) => old.filter((item) => item.id !== deliverable.id))} aria-label={`Remove deliverable ${index + 1}`}><X size={14}/></button>
+        </div>)}
+      </div>
+      {deliverables.length === 0 && <p className="brief-not-provided">No deliverables were identified yet. Add the expected outputs as they are agreed.</p>}
+      <button type="button" className="add-deliverable-button" onClick={addDeliverable}><Plus size={14}/> Add deliverable</button>
+      <h3>05 / Timeline and deadlines</h3>
+      <div className="brief-data-field"><strong>Timeline</strong><p>{timeline}</p></div>
+      <h3>06 / Budget and resources</h3>
+      <div className="brief-data-field"><strong>Budget</strong><p>{budget}</p></div>
+      <div className="brief-data-field"><strong>Resources</strong>{briefData.resources?.length ? <ul>{briefData.resources.map((resource, index) => <li key={`${index}-${resource}`}>{resource}</li>)}</ul> : <p>To be confirmed</p>}</div>
+      <h3>07 / Requirements and constraints</h3>
+      {briefData.constraints?.length > 0 && <div className="brief-constraints"><strong>INITIAL ANALYSIS NOTES</strong>{briefData.constraints.map((constraint, index) => <p key={`${index}-${constraint}`}>{constraint}</p>)}</div>}
+      {requirements.length
+        ? <div className="brief-requirement-list">{requirements.map((requirement) => {
+          const answer = questions.find((question) => question.sourceFindingId === requirement.id && hasQuestionAnswer(question));
+          const requirementStatus = answer ? "Answered" : requirement.status;
+          return <div className="brief-requirement-row" key={requirement.id}>
+            <div className="brief-requirement-heading"><strong>{requirement.title}</strong><StatusPill status={requirementStatus}/></div>
+            <p>{requirement.detail}</p>
+            {requirement.evidence && <blockquote>{requirement.evidence}</blockquote>}
+            {answer && <div className="brief-client-answer"><span>CLIENT RESPONSE</span><p>{answer.answer}</p></div>}
+          </div>;
+        })}</div>
+        : <p className="brief-not-provided">{analysisReady ? "No requirements were returned by the analysis." : "Analysis is pending. No requirements or constraints have been generated."}</p>}
+      <h3>08 / Clarification questions</h3>
+      {questions.length ? <div className="brief-questions-list">{questions.map((question) => <div className="brief-question-entry" key={question.id}>
+        <strong>{question.text || "Untitled question"}</strong>
+        <small>{question.category || "Functionality"} · {question.sent ? "Marked sent outside BriefReady" : "Prepared, not sent"} · {hasQuestionAnswer(question) ? "Answered" : "Pending"}</small>
+        <p>{question.answer?.trim() || "No client response recorded yet."}</p>
+      </div>)}</div> : <p className="brief-not-provided">No clarification questions have been added.</p>}
+      <div className="document-signoff"><span>BRIEFREADY / PROJECT WORKSPACE</span><span>{isReady ? "READY FOR REVIEW" : "END OF DRAFT"}</span></div>
+    </article>
+    <div className="final-brief-actions">
+      <span>{canMarkReady ? "All identified details have been reviewed." : "Resolve open questions before marking this brief ready for review."}</span>
+      <div className="brief-page-actions">
+        <Button variant="outline" onClick={onSave} icon={CheckCheck} disabled={!canMarkReady}>{isReady ? "Ready for Review" : "Mark Ready for Review"}</Button>
+        <Button onClick={() => window.print()} icon={FileText}>Export / Print PDF</Button>
+      </div>
+    </div>
+  </>;
+}
+
+export default App;
