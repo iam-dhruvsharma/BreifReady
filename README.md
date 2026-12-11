@@ -35,6 +35,16 @@ Apply this baseline to a fresh Supabase development database. The shared develop
 - Verified project isolation with two Supabase test accounts in PowerShell. The second account could not list, open, or update the owner's project. The owner's requirements and brief stayed intact.
 -  Reopened `Test Website` and verified that its saved requirement, brief text, and checklist persisted.
 
+## Signup email (Brevo SMTP)
+
+Supabase Auth sends production signup confirmation emails through Brevo. To configure it for a Supabase project:
+
+1. Verify a sender in Brevo and generate an SMTP key under **Settings → SMTP & API → SMTP**.
+2. In Supabase, open **Authentication → Emails → SMTP Settings** and enable Custom SMTP. Use `smtp-relay.brevo.com` on port `587`. Set the sender name to `BriefReady` and the sender email to the address verified in Brevo. Use the Brevo SMTP Login as the username and paste the SMTP key into the password field. Store the key in Supabase and keep it out of Git.
+3. Keep email confirmation enabled and set the Supabase Auth **Site URL** to `https://project-wlp4e.vercel.app` for production.
+
+Production signup was tested with a fresh account. The Brevo confirmation email arrived, and its link confirmed the account and opened the live BriefReady site.
+
 ## Production refresh test
 
 - Signed in, refreshed the production site, and reopened `TaskForge Demo` from **My Briefs**.
