@@ -1,5 +1,7 @@
 # BriefReady
 
+[Open BriefReady in production](https://project-wlp4e.vercel.app/).
+
 ## Run the FastAPI backend locally
 
 From the repository root in PowerShell:
@@ -32,4 +34,9 @@ Apply this baseline to a fresh Supabase development database. The shared develop
 - Submitted a source quote absent from the original request. The requirements endpoint returned 422.
 - Verified project isolation with two Supabase test accounts in PowerShell. The second account could not list, open, or update the owner's project. The owner's requirements and brief stayed intact.
 -  Reopened `Test Website` and verified that its saved requirement, brief text, and checklist persisted.
-- Next check: create and reopen a project from the React frontend.
+
+## Production refresh test
+
+- Signed in, refreshed the production site, and reopened `TaskForge Demo` from **My Briefs**.
+- Verified all four saved findings: human approval and timestamped activity logging (confirmed), who receives the result (unclear), and who can approve requests (missing).
+- Verified the saved brief text matched the preview and **Require human approval before action** stayed checked in the checklist.
