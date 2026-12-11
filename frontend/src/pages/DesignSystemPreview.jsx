@@ -55,6 +55,7 @@ export default function DesignSystemPreview() {
       <header className="sticky top-0 z-40 h-20 bg-yellow border-b-2 border-black">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <Logo to="/" />
+          <Button to="/projects" variant="secondary">Open workspace</Button>
           <div className="flex items-center gap-3">
             <Badge variant="charcoal">Phase 1</Badge>
             <Button

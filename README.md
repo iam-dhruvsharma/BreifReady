@@ -33,3 +33,17 @@ Apply this baseline to a fresh Supabase development database. The shared develop
 - Verified project isolation with two Supabase test accounts in PowerShell. The second account could not list, open, or update the owner's project. The owner's requirements and brief stayed intact.
 -  Reopened `Test Website` and verified that its saved requirement, brief text, and checklist persisted.
 - Next check: create and reopen a project from the React frontend.
+
+## Run the React workspace locally
+
+Start FastAPI using the instructions above. In a second PowerShell window, from the repository root:
+
+```powershell
+Set-Location frontend
+npm ci
+Copy-Item .env.example .env.local
+```
+
+Create the environment file only once. Fill in the Supabase publishable key in `.env.local`. Use the same Supabase project as FastAPI. Then run `npm run dev` and open [Projects](http://localhost:5173/projects). Sign in with an existing test account.
+
+Create a project, reopen it from Saved projects, edit its brief, add a checklist item, and save. Refresh and confirm that the text and checkbox state are restored. The backend's `FRONTEND_ORIGINS` must match the frontend URL shown by Vite.
