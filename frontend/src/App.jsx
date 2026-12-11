@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import EntryExperience from "./EntryExperience.jsx";
+import { listProjects, projectRequest, supabase, toWorkspaceProject } from "./projectApi.js";
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
@@ -8,7 +9,6 @@ import {
   Sparkles, X, Zap
 } from "lucide-react";
 
-const PROJECTS_STORAGE_KEY = "briefready-projects";
 const ANALYSIS_API_URL = import.meta.env.VITE_ANALYSIS_API_URL;
 const ANALYSIS_STATUSES = ["Confirmed", "Unclear", "Missing"];
 
@@ -98,18 +98,39 @@ function hasQuestionAnswer(question) {
   return Boolean(question.text?.trim() && question.answer?.trim());
 }
 
-function readSavedProjects() {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(PROJECTS_STORAGE_KEY) || "[]");
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-
 function App() {
   const [page, setPage] = useState("landing");
-  const [projects, setProjects] = useState(readSavedProjects);
+  const [session, setSession] = useState(undefined);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  async function authenticate({ email, password, name, isSignup }) {
+    if (!supabase) throw new Error("Configure the Supabase URL and publishable key before signing in.");
+    const credentials = { email, password };
+    const { data, error } = isSignup
+      ? await supabase.auth.signUp({ ...credentials, options: { data: { full_name: name } } })
+      : await supabase.auth.signInWithPassword(credentials);
+    if (error) throw error;
+    return data.session ? "" : "Check your email to confirm your account, then sign in.";
+  }
+
+  if (session) return <Workspace key={session.user.id} user={session.user} onSignOut={async () => {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) throw error;
+    setPage("landing");
+  }} />;
+  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} />;
+}
+
+function Workspace({ user, onSignOut }) {
+  const [page, setPage] = useState("dashboard");
+  const [projects, setProjects] = useState([]);
+  const [projectsError, setProjectsError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [activeProject, setActiveProject] = useState(null);
   const requirements = Array.isArray(activeProject?.analysis) ? activeProject.analysis : [];
   const deliverables = Array.isArray(activeProject?.deliverables) ? activeProject.deliverables : [];
@@ -122,12 +143,19 @@ function App() {
   const [filter, setFilter] = useState("All");
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
-    } catch {
-      notify("This browser could not save your briefs locally.");
-    }
-  }, [projects]);
+    const controller = new AbortController();
+    listProjects(controller.signal)
+      .then((records) => {
+        if (!controller.signal.aborted) setProjects((current) => {
+          const saved = records.map(toWorkspaceProject);
+          return [...current, ...saved.filter((item) => !current.some((project) => project.id === item.id))];
+        });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setProjectsError(error.message);
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!activeProject) return;
@@ -146,67 +174,61 @@ function App() {
     setMobileNav(false);
   };
 
-  const createProject = (event) => {
-    event.preventDefault();
-    const now = new Date().toISOString();
-    const project = {
-      id: Date.now(), name: projectName.trim(), client: clientName.trim() || "New client",
-      status: "Draft", updated: "Just now", createdAt: now, updatedAt: now,
-      progress: 0, category: "New project", request
-    };
-    if (!project.name) return;
-    setProjects((old) => [project, ...old]);
-    setActiveProject(project);
-    setQuestions([]);
+  const beginNewBrief = () => {
+    setActiveProject(null);
+    setRequest("");
     setProjectName("");
     setClientName("");
+    setQuestions([]);
     navigate("request");
   };
 
-  const openProject = (project) => {
-    setActiveProject(project);
-    setRequest(project.request || "");
-    setProjectName(project.name || "");
-    setClientName(project.client === "Client not specified" ? "" : project.client || "");
-    setQuestions(Array.isArray(project.questions)
-      ? project.questions
-      : Array.isArray(project.analysis) ? questionsFromFindings(project.analysis) : []);
-    navigate("overview");
+  const openProject = async (project) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const record = await projectRequest("/projects/" + project.id);
+      const saved = toWorkspaceProject(record);
+      setActiveProject(saved);
+      setRequest(saved.request);
+      setProjectName(saved.name);
+      setClientName("");
+      setQuestions(questionsFromFindings(saved.analysis || []));
+      navigate("overview");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const startAnalysis = (event) => {
+  const startAnalysis = async (event) => {
     event.preventDefault();
-    if (!request.trim()) {
-      notify("Add the client’s message before reviewing requirements.");
+    if (busy) return;
+    if (!request.trim() || !projectName.trim()) {
+      notify("Enter a project name and the original client request.");
       return;
     }
-    if (!projectName.trim()) {
-      notify("Add a project name before continuing.");
+    if (activeProject?.request === request && activeProject.name === projectName.trim()) {
+      navigate("analysis");
       return;
     }
-    const now = new Date().toISOString();
-    const project = activeProject
-      ? { ...activeProject, name: projectName.trim(), client: clientName.trim() || "Client not specified", request, analysis: null, briefData: null, deliverables: (activeProject.deliverables || []).filter((item) => item.source !== "analysis"), analysisStatus: "pending", briefStatus: "Draft", updated: "Just now", updatedAt: now }
-      : {
-          id: Date.now(),
-          name: projectName.trim() || "Untitled brief",
-          client: clientName.trim() || "Client not specified",
-          status: "Draft",
-          updated: "Just now",
-          createdAt: now,
-          updatedAt: now,
-          progress: 0,
-          category: "New brief",
-          request,
-          analysis: null,
-          briefData: null,
-          analysisStatus: "pending",
-          briefStatus: "Draft",
-        };
-    setActiveProject(project);
-    setProjects((old) => [project, ...old.filter((item) => item.id !== project.id)]);
-    setQuestions((old) => activeProject ? old.filter((question) => question.source !== "analysis") : []);
-    navigate("analysis");
+    setBusy(true);
+    try {
+      const record = await projectRequest("/projects", {
+        method: "POST",
+        data: { title: projectName.trim(), original_request: request },
+      });
+      const project = { ...toWorkspaceProject(record), client: clientName.trim() || "Client not specified" };
+      setActiveProject(project);
+      setProjects((old) => [project, ...old.filter((item) => item.id !== project.id)]);
+      setQuestions([]);
+      navigate("analysis");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveAnalysisResult = useCallback((projectId, findings, briefData) => {
@@ -255,14 +277,24 @@ function App() {
     setProjects((old) => old.map((project) => project.id === projectId ? { ...project, analysisStatus: status } : project));
   }, []);
 
-  const saveBrief = (projectId) => {
-    setProjects((old) => old.map((project) => project.id === projectId
-      ? { ...project, briefStatus: "Ready for Review", updated: "Just now", updatedAt: new Date().toISOString() }
-      : project));
-    setActiveProject((project) => project?.id === projectId
-      ? { ...project, briefStatus: "Ready for Review", updated: "Just now", updatedAt: new Date().toISOString() }
-      : project);
-    notify("Brief marked ready for review and saved on this device.");
+  const saveBrief = async (project) => {
+    if (!project || busy) return;
+    const checklist = deliverables.map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) }));
+    if (checklist.some((item) => !item.text)) {
+      notify("Fill in or remove empty deliverables before saving.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await projectRequest("/projects/" + project.id + "/brief", {
+        method: "PUT", data: { body: project.body || "", checklist },
+      });
+      notify("Brief and checklist saved.");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const addQuestion = () => {
@@ -289,10 +321,6 @@ function App() {
     questions: "Clarification questions", client: "Client interview", brief: "Final project brief"
   }[page] || "Overview";
 
-  if (["landing", "login", "signup"].includes(page)) {
-    return <EntryExperience page={page} navigate={navigate} onAuthenticate={() => navigate("dashboard")} />;
-  }
-
   return (
     <div className="app-shell">
       <div className="ambient ambient-one" />
@@ -311,7 +339,7 @@ function App() {
         <div className="nav-label">WORKSPACE</div>
         <nav className="side-nav">
           {navItems.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-item ${page === id || (id === "projects" && ["create","overview","analysis","questions","client","brief"].includes(page)) ? "active" : ""}`} onClick={() => navigate(id === "request" ? "request" : id)}>
+            <button key={id} className={`nav-item ${page === id || (id === "projects" && ["create","overview","analysis","questions","client","brief"].includes(page)) ? "active" : ""}`} onClick={() => id === "request" ? beginNewBrief() : navigate(id)}>
               <Icon size={17}/><span>{label}</span>
               {id === "questions" && <span className="nav-count">{questions.length}</span>}
             </button>
@@ -329,7 +357,7 @@ function App() {
           </div>
           <div className="profile-row">
             <div className="profile-avatar">JS</div>
-            <div className="profile-copy"><strong>Jyoti Singh</strong><span>Freelancer</span></div>
+            <div className="profile-copy"><strong>{user.email}</strong><span>Freelancer</span></div>
             <MoreHorizontal size={18} className="muted-icon"/>
           </div>
         </div>
@@ -346,21 +374,21 @@ function App() {
           <div className="topbar-actions">
             <div className="system-status"><span className="status-dot"/> All systems normal</div>
             <button className="icon-button notification-button" onClick={() => notify("You're all caught up.")} aria-label="Notifications"><Bell size={17}/><i/></button>
-            <div className="top-avatar">JS</div>
+            <button className="back-link" onClick={() => onSignOut().catch((error) => notify(error.message))}>Sign out</button>
           </div>
         </header>
 
         <div className="content-wrap">
+          {projectsError && <p role="alert">{projectsError}</p>}
           <div key={page} className={`page-transition page-transition-${page}`}>
-          {page === "dashboard" && <Dashboard projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject} onNavigate={navigate}/>}
-          {page === "projects" && <Projects projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject}/>}
-          {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
-          {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
+          {page === "dashboard" && <Dashboard projects={projects} onCreate={beginNewBrief} onOpen={openProject} onNavigate={navigate}/>}
+          {page === "projects" && <Projects projects={projects} onCreate={beginNewBrief} onOpen={openProject}/>}
+          {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} busy={busy} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate("questions")} onBrief={() => navigate("brief")}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onQuestions={() => navigate("questions")} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
           {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate("analysis")} onBrief={() => navigate("brief")}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
-          {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onUpdate={(changes) => updateBriefProject(activeProject?.id, changes)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
+          {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onUpdate={(changes) => updateBriefProject(activeProject?.id, changes)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject)} saving={busy}/>}
           </div>
           <footer className="footer"><span>BRIEFREADY <span className="footer-sep">/</span> CLARITY BEFORE YOU CREATE</span><span>Built for better project conversations <span className="emerald">✳</span></span></footer>
         </div>
@@ -462,23 +490,9 @@ function Projects({ projects, onCreate, onOpen }) {
   </>;
 }
 
-function CreateProject({ onSubmit, name, setName, client, setClient, onCancel }) {
-  return <div className="form-page narrow">
-    <button className="back-link" onClick={onCancel}><ArrowLeft size={15}/> Back to overview</button>
-    <PageHeading eyebrow="NEW WORKSPACE" title={<>Start with <em>the basics.</em></>} description="Add a few details to create a home for this client conversation."/>
-    <form className="surface-card form-card" onSubmit={onSubmit}>
-      <div className="form-section-title"><span className="number-chip">01</span><div><strong>Project details</strong><small>Give this project a clear identity.</small></div></div>
-      <label>Project name <span className="required">*</span><input required value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. E-commerce website redesign"/></label>
-      <label>Client or organisation<input value={client} onChange={e=>setClient(e.target.value)} placeholder="e.g. Maya Studios"/></label>
-      <label>Project type<select defaultValue=""><option value="" disabled>Select a category</option><option>Website</option><option>Mobile application</option><option>Branding</option><option>UI/UX design</option><option>Other</option></select></label>
-      <div className="form-actions"><Button variant="ghost" onClick={onCancel}>Cancel</Button><Button type="submit" icon={ArrowRight}>Continue to request</Button></div>
-    </form>
-  </div>;
-}
-
 const exampleRequest = "Hey! We're thinking about refreshing our online shop sometime in the next couple of months. It feels a bit dated and customers have mentioned it's hard to use on their phones. We sell handmade skincare, maybe around 40 products to start, and we'd love the site to feel more natural and less clinical. We aren't sure what the budget should be yet. Could you also take a look at subscriptions? We currently handle those manually, and ideally we'd like to launch before our summer campaign if that's realistic.";
 
-function RequestPage({ request, setRequest, name, setName, client, setClient, onAnalyze, onBack }) {
+function RequestPage({ request, setRequest, name, setName, client, setClient, onAnalyze, onBack, busy }) {
   const [exampleExpanded, setExampleExpanded] = useState(false);
   const characters = request.length;
 
@@ -510,7 +524,7 @@ function RequestPage({ request, setRequest, name, setName, client, setClient, on
         </div>
         <div className="brief-submit-row">
           <span className="submit-hint"><ShieldCheck size={14}/> Your original message stays attached to this brief.</span>
-          <Button type="submit" icon={Sparkles} disabled={!request.trim()}>Analyse Request</Button>
+          <Button type="submit" icon={Sparkles} disabled={busy || !request.trim()}>{busy ? "Saving…" : "Analyse Request"}</Button>
         </div>
       </section>
     </form>
@@ -554,7 +568,16 @@ function AnalysisResults({ project, onBack, onQuestions, onAnalysisResult, onAna
           return response.json();
         })
         .then(parseAnalysisResponse)
-        .then(({ findings, briefData }) => {
+        .then(async ({ findings, briefData }) => {
+          if (cancelled) return;
+          await projectRequest("/projects/" + project.id + "/requirements", {
+            method: "PUT", signal: controller.signal,
+            data: { items: findings.map((finding) => ({
+              description: finding.title + (finding.detail ? " — " + finding.detail : ""),
+              status: finding.status.toLowerCase(),
+              source_quote: finding.status === "Missing" ? null : finding.evidence,
+            })) },
+          });
           if (cancelled) return;
           setAnalysis({ status: "complete", findings });
           onAnalysisResult(project.id, findings, briefData);
@@ -723,7 +746,7 @@ function ClientPortal({ questions, setQuestions, notify }) {
   return <div className="client-page"><div className="client-brand"><div className="brand-mark"><CommandMark/></div> brief<span className="brand-light">ready</span></div><div className="client-form surface-card"><Eyebrow dot>CLIENT CLARIFICATION</Eyebrow><h1>A few details to<br/><em>get us aligned.</em></h1><p>Your answers help us confirm the project scope before work begins. It should only take a few minutes.</p>{submitted?<div className="success-state"><div><CheckCheck size={25}/></div><h2>Thanks for the clarity.</h2><p>Your responses have been recorded in this demo. The project team can now review them.</p></div>:<form onSubmit={e=>{e.preventDefault();setSubmitted(true);notify("Demo answers submitted.");}}>{questions.map((q,i)=><label className="client-question" key={q.id}><span>QUESTION {String(i+1).padStart(2,"0")} <i className={`priority-${q.priority.toLowerCase()}`}>{q.priority} PRIORITY</i></span><strong>{q.text}</strong><textarea rows={3} placeholder="Type your answer here..." onChange={e=>setQuestions(old=>old.map(x=>x.id===q.id?{...x,answer:e.target.value}:x))}/></label>)}<Button type="submit" icon={ArrowRight}>Submit answers</Button></form>}<div className="client-privacy"><ShieldCheck size={13}/> Your answers are shared only with the project team.</div></div><div className="client-bottom">POWERED BY BRIEFREADY <span>CLARITY BEFORE YOU CREATE</span></div></div>;
 }
 
-function FinalBrief({ project, requirements, questions, deliverables, onUpdate, onBack, onSave }) {
+function FinalBrief({ project, requirements, questions, deliverables, onUpdate, onBack, onSave, saving }) {
   const analysisReady = Array.isArray(project?.analysis);
   const briefData = project?.briefData || {};
   const confirmed = requirements.filter((requirement) => requirement.status === "Confirmed");
@@ -789,6 +812,7 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
             ? <div className="brief-source-copy"><span>ORIGINAL CLIENT REQUEST · VERBATIM</span><p>{project.request}</p></div>
             : <p className="brief-not-provided">To be confirmed from the original client request.</p>}
       </div>
+      <label>Editable brief<textarea aria-label="Editable brief" rows={5} maxLength={50000} value={project?.body || ""} onChange={(event) => onUpdate({ body: event.target.value })}/></label>
       <h3>02 / Project objectives</h3>
       {briefData.objectives?.length
         ? <ul className="brief-list">{briefData.objectives.map((objective, index) => <li key={`${index}-${objective}`}><Check size={14}/><span>{objective}</span></li>)}</ul>
@@ -840,7 +864,7 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
     <div className="final-brief-actions">
       <span>{canMarkReady ? "All identified details have been reviewed." : "Resolve open questions before marking this brief ready for review."}</span>
       <div className="brief-page-actions">
-        <Button variant="outline" onClick={onSave} icon={CheckCheck} disabled={!canMarkReady}>{isReady ? "Ready for Review" : "Mark Ready for Review"}</Button>
+        <Button variant="outline" onClick={onSave} icon={CheckCheck} disabled={!project || saving}>{saving ? "Saving…" : "Save brief"}</Button>
         <Button onClick={() => window.print()} icon={FileText}>Export / Print PDF</Button>
       </div>
     </div>

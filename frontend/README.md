@@ -1,66 +1,21 @@
-# BriefReady frontend starter
+# BriefReady frontend
 
-A responsive React + Vite frontend prototype using the Cyber Serif design direction:
-- `#050505` background and `#10B981` emerald accent
-- Newsreader display headings, Inter body text, Space Grotesk metadata
-- Glass-style surfaces, subtle shimmer and cursor spotlight
-- Responsive freelancer workspace and client interview preview
+React and Vite workspace for creating and reopening project briefs.
 
-## Requirements
-- Node.js LTS
-- VS Code (recommended)
+## Local setup
 
-## Run locally
-1. Extract this ZIP.
-2. Open the `briefready-frontend` folder in VS Code.
-3. Open Terminal → New Terminal.
-4. Run:
+From this directory, run `npm ci`, copy `.env.example` to `.env.local`, and set the Supabase publishable key for the project used by FastAPI. Start FastAPI separately and run `npm run dev`. Sign in with a BriefReady test user.
 
-   ```bash
-   npm install
-   npm run dev
-   ```
+- `VITE_API_URL` is the FastAPI origin. Defaults to `http://127.0.0.1:8765`.
+- `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` configure authentication.
+- `VITE_ANALYSIS_API_URL` is optional. Leave it blank until the model team supplies the analysis endpoint.
 
-5. Open the local URL printed by Vite (usually `http://localhost:5173`).
+## Persistence
 
-## Included screens
-- Overview dashboard
-- Project list and search
-- Create project form
-- Original client request input
-- Requirement review (Confirmed / Unclear / Missing)
-- Editable clarification questions
-- Client interview preview
-- Draft final brief with browser print-to-PDF
+FastAPI saves the project name, original request, evidence-backed findings, brief text, and checklist. Reopen saved records from My Briefs. The original request is fixed on an existing record. Submitting revised wording creates a new project.
 
-## Important integration notes
-This is a frontend prototype with local React state and sample data. It does **not** yet connect to:
-- FastAPI backend
-- Supabase authentication or database
-- Qwen/Ollama requirement analysis
-- Secure client-link generation or persisted client answers
+Client names, generated brief metadata, clarification questions, and client answers are session-only because the current database contract has no fields for them. The client interview is a preview.
 
-## Analysis API integration
-The frontend does not include an analysis backend. Until one is configured, the Analysis Results page shows an **Analysis Pending** state and does not display fabricated findings.
+## Optional analysis endpoint
 
-To connect an API, set `VITE_ANALYSIS_API_URL` in the Vite environment. The frontend sends a `POST` request with:
-
-```json
-{
-  "projectName": "Project name",
-  "clientName": "Client name",
-  "message": "The original client message"
-}
-```
-
-The response must be JSON with a `findings` array. Each finding must include a non-empty `title`, a non-empty `explanation`, and a `status` of `Confirmed`, `Unclear`, or `Missing`. An optional `evidence` string should contain the exact phrase from the original message; for a missing requirement, it may be omitted. An empty `findings` array is treated as a successful analysis with no extracted requirements. Invalid responses and request failures are shown as errors, not as findings.
-
-Optional brief fields may also be returned at the response root: `projectDescription` (string), `objectives`, `scopeOfWork`, `deliverables`, `timeline`, `budget` (strings), and `resources`, `constraints` (arrays of strings). The final brief uses only returned data, confirmed findings, and client answers; absent budget or timeline values remain “To be confirmed.” Deliverables may be tracked manually when the API does not return any.
-
-Successful findings are saved with the local project so they remain available when navigating between the request, results, clarification-question, and final-brief screens. Clarification questions are created only from actual `Unclear` and `Missing` findings. Custom questions, categories, send-status tracking, manually recorded answers, and deliverable checkboxes are also saved with the project.
-
-## Build for production
-```bash
-npm run build
-npm run preview
-```
+The analysis endpoint receives `{ projectName, clientName, message }` by POST. It returns `findings` containing `title`, `explanation`, `status` (Confirmed, Unclear, or Missing), and an exact `evidence` quote for confirmed and unclear findings. Optional fields are `projectDescription`, `timeline`, `budget` (strings) and `objectives`, `scopeOfWork`, `deliverables`, `resources`, and `constraints` (arrays of strings). FastAPI validates and persists findings before the app displays them as complete.

@@ -121,15 +121,25 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     setError("");
     if (isSignup && password !== confirmPassword) {
       setError("Your passwords don’t match yet.");
       return;
     }
-    onAuthenticate();
+    setBusy(true);
+    setNotice("");
+    try {
+      setNotice(await onAuthenticate({ email: email.trim(), password, name: name.trim(), isSignup }));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return <div className="entry-page entry-auth-page">
@@ -151,20 +161,19 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
           <h2 id="entry-auth-title">{isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
           <p>{isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
         </div>
-        <div className="entry-demo-notice" role="note"><Sparkles size={14}/><span><strong>Demo flow</strong> — this prototype does not create or verify an account.</span></div>
         <form className="entry-auth-form" onSubmit={submit}>
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
           <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required/></label>
           <label>Password<input type="password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/></label>
           {isSignup && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/></label>}
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
-          <EntryButton type="submit" onClick={undefined} icon={ArrowRight}>{isSignup ? "Create account · demo" : "Continue · demo"}</EntryButton>
+          {notice && <p role="status">{notice}</p>}
+          <EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : isSignup ? "Create account" : "Log in"}</EntryButton>
         </form>
-        <p className="entry-demo-disclaimer">Demo only: no account is created, and your password is not stored or sent to a backend.</p>
         <div className="entry-auth-switch">{isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isSignup ? "login" : "signup")}>{isSignup ? "Log in" : "Create an account"}</button></div>
       </section>
     </main>
-    <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span><CircleHelp size={12}/> Demo prototype</span></footer>
+    <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span><CircleHelp size={12}/> BriefReady</span></footer>
   </div>;
 }
 
