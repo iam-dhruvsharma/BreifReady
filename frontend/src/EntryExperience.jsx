@@ -1,0 +1,183 @@
+import { useState } from "react";
+import {
+  ArrowRight, ArrowUpRight, Check, CircleHelp, ClipboardCheck,
+  FileText, MessageCircle, Sparkles
+} from "lucide-react";
+import "./entry.css";
+
+function EntryMark() {
+  return <span className="entry-mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none">
+      <path d="M8 4.5a3.5 3.5 0 1 0 0 7h8a3.5 3.5 0 1 0-3.5-3.5v8a3.5 3.5 0 1 0 3.5-3.5H8a3.5 3.5 0 1 0 3.5 3.5v-8A3.5 3.5 0 1 0 8 11.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+    </svg>
+  </span>;
+}
+
+function EntryBrand({ onClick }) {
+  return <button className="entry-brand" type="button" onClick={onClick} aria-label="BriefReady home">
+    <EntryMark/><span>brief<span className="entry-brand-light">ready</span></span>
+  </button>;
+}
+
+function EntryButton({ children, variant = "primary", onClick, icon: Icon, type = "button", disabled = false }) {
+  return <button className={`entry-button entry-button-${variant}`} type={type} onClick={onClick} disabled={disabled}>
+    <span>{children}</span>{Icon && <Icon size={15} aria-hidden="true"/>}
+  </button>;
+}
+
+function WorkflowPreview() {
+  return <div className="entry-preview-wrap" id="preview" aria-label="Illustration of the BriefReady workflow">
+    <div className="entry-preview-glow" aria-hidden="true"/>
+    <article className="entry-preview-card">
+      <header className="entry-preview-header">
+        <div className="entry-preview-brand"><EntryMark/><span>brief<span className="entry-brand-light">ready</span></span></div>
+        <span className="entry-preview-tag"><i/> WORKFLOW PREVIEW</span>
+      </header>
+      <div className="entry-preview-intro">
+        <span className="entry-kicker">FROM CONVERSATION TO CLARITY</span>
+        <strong>Keep the important details in view.</strong>
+      </div>
+      <div className="entry-preview-source">
+        <div className="entry-preview-source-icon"><MessageCircle size={15}/></div>
+        <div><span>CLIENT MESSAGE</span><p>“We need a clear scope, an agreed timeline, and a way to review progress.”</p></div>
+      </div>
+      <div className="entry-preview-connector" aria-hidden="true"><span/></div>
+      <div className="entry-preview-findings">
+        <span className="entry-kicker">REQUIREMENTS AT A GLANCE</span>
+        <div className="entry-finding entry-finding-confirmed"><span><Check size={12}/></span><div><strong>Confirmed</strong><small>Keep the original wording close</small></div><i/></div>
+        <div className="entry-finding entry-finding-unclear"><span><CircleHelp size={12}/></span><div><strong>Unclear</strong><small>Prepare the next useful question</small></div><i/></div>
+        <div className="entry-finding entry-finding-missing"><span><Sparkles size={12}/></span><div><strong>Missing</strong><small>Bring open decisions forward</small></div><i/></div>
+      </div>
+      <footer className="entry-preview-footer"><span><FileText size={13}/> A brief that stays grounded in the conversation</span><ArrowUpRight size={14}/></footer>
+    </article>
+    <div className="entry-float-note entry-float-note-top"><span><ClipboardCheck size={14}/></span><div><strong>Clear next steps</strong><small>Ready to review</small></div></div>
+    <div className="entry-float-note entry-float-note-bottom"><span><Check size={13}/></span><div><strong>Source-led</strong><small>Client words stay connected</small></div></div>
+  </div>;
+}
+
+function LandingPage({ navigate }) {
+  const workflow = [
+    { icon: MessageCircle, number: "01", title: "Paste", copy: "Bring the client’s message into one clear workspace." },
+    { icon: Sparkles, number: "02", title: "Analyse", copy: "See what’s confirmed, what needs a question and what’s missing." },
+    { icon: ClipboardCheck, number: "03", title: "Generate", copy: "Shape the conversation into an editable brief and checklist." },
+  ];
+
+  return <div className="entry-page entry-landing">
+    <div className="entry-atmosphere" aria-hidden="true"><i/><i/><span/></div>
+    <header className="entry-nav">
+      <EntryBrand onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}/>
+      <nav className="entry-nav-links" aria-label="Main navigation">
+        <a href="#workflow">How it works</a>
+        <a href="#preview">The workspace</a>
+      </nav>
+      <div className="entry-nav-actions">
+        <button className="entry-nav-login" type="button" onClick={() => navigate("login")}>Log in</button>
+        <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Get started</EntryButton>
+      </div>
+    </header>
+
+    <main>
+      <section className="entry-hero">
+        <div className="entry-hero-copy">
+          <div className="entry-eyebrow"><span className="entry-live-dot"/> CLARITY BEFORE YOU CREATE</div>
+          <h1>Turn client conversations into <em>clear direction.</em></h1>
+          <p className="entry-hero-description">BriefReady helps you organise requirements, surface open questions and shape a project brief that stays true to what your client said.</p>
+          <div className="entry-hero-actions">
+            <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Create your workspace</EntryButton>
+            <EntryButton variant="quiet" onClick={() => navigate("login")}>Log in</EntryButton>
+          </div>
+          <div className="entry-hero-caption"><span className="entry-caption-line"/>A calmer start to every project.</div>
+        </div>
+        <WorkflowPreview/>
+      </section>
+
+      <section className="entry-workflow" id="workflow">
+        <div className="entry-section-heading">
+          <span className="entry-kicker">A SIMPLE WAY FORWARD</span>
+          <h2>From first message to <em>shared understanding.</em></h2>
+          <p>Keep the source, the decisions and what happens next in one thoughtful workflow.</p>
+        </div>
+        <div className="entry-steps">
+          {workflow.map(({ icon: Icon, number, title, copy }) => <article className="entry-step" key={number}>
+            <div className="entry-step-top"><span>{number}</span><Icon size={17} aria-hidden="true"/></div>
+            <h3>{title}</h3><p>{copy}</p>
+          </article>)}
+        </div>
+      </section>
+
+      <section className="entry-cta">
+        <div><span className="entry-kicker">MAKE ROOM FOR BETTER PROJECTS</span><h2>Start with a clearer brief.</h2></div>
+        <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Get started</EntryButton>
+      </section>
+    </main>
+    <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span>Built for better project conversations <b>✳</b></span></footer>
+  </div>;
+}
+
+function AuthPage({ mode, navigate, onAuthenticate }) {
+  const isSignup = mode === "signup";
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    if (isSignup && password !== confirmPassword) {
+      setError("Your passwords don’t match yet.");
+      return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      setNotice(await onAuthenticate({ email: email.trim(), password, name: name.trim(), isSignup }));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="entry-page entry-auth-page">
+    <div className="entry-atmosphere" aria-hidden="true"><i/><i/><span/></div>
+    <header className="entry-auth-nav">
+      <EntryBrand onClick={() => navigate("landing")}/>
+      <button className="entry-back-home" type="button" onClick={() => navigate("landing")}><ArrowUpRight size={14}/> Back to home</button>
+    </header>
+    <main className="entry-auth-layout">
+      <section className="entry-auth-aside">
+        <span className="entry-eyebrow"><span className="entry-live-dot"/> YOUR NEXT PROJECT STARTS HERE</span>
+        <h1>{isSignup ? <>Make space for<br/><em>clearer work.</em></> : <>Good to have<br/><em>you back.</em></>}</h1>
+        <p>{isSignup ? "Bring your client conversations, decisions and next steps into one calm workspace." : "Pick up where your conversations become clear, considered project briefs."}</p>
+        <div className="entry-auth-aside-note"><span><Check size={14}/></span><div><strong>Thoughtful by design</strong><small>Original client language stays part of the process.</small></div></div>
+      </section>
+      <section className="entry-auth-card" aria-labelledby="entry-auth-title">
+        <div className="entry-auth-card-heading">
+          <span className="entry-kicker">{isSignup ? "START YOUR WORKSPACE" : "WELCOME BACK"}</span>
+          <h2 id="entry-auth-title">{isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
+          <p>{isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
+        </div>
+        <form className="entry-auth-form" onSubmit={submit}>
+          {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
+          <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required/></label>
+          <label>Password<input type="password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/></label>
+          {isSignup && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/></label>}
+          {error && <p className="entry-auth-error" role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
+          <EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : isSignup ? "Create account" : "Log in"}</EntryButton>
+        </form>
+        <div className="entry-auth-switch">{isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isSignup ? "login" : "signup")}>{isSignup ? "Log in" : "Create an account"}</button></div>
+      </section>
+    </main>
+    <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span><CircleHelp size={12}/> BriefReady</span></footer>
+  </div>;
+}
+
+export default function EntryExperience({ page, navigate, onAuthenticate }) {
+  if (page === "landing") return <LandingPage navigate={navigate}/>;
+  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate}/>;
+}
