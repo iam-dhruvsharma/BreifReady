@@ -217,3 +217,17 @@ Syntax check across all backend Python files:
 ```powershell
 ..\.venv\Scripts\python.exe -m compileall -q app main.py tests
 ```
+
+### Opt-In Live Supabase Integration Test
+
+Live tests in [`tests/test_live_supabase_integration.py`](tests/test_live_supabase_integration.py) are skipped by default so the standard test suite stays offline. To run them against a real Supabase project using two distinct confirmed user access tokens (set locally in your shell, never committed):
+
+```powershell
+Set-Location backend
+$env:RUN_LIVE_SUPABASE_TESTS = "1"
+$env:TEST_USER_A_TOKEN = "<owner-supabase-jwt>"
+$env:TEST_USER_B_TOKEN = "<second-user-supabase-jwt>"
+..\.venv\Scripts\python.exe -m pytest -m live -v
+```
+
+Optionally set `LIVE_API_BASE_URL=http://127.0.0.1:8765` to test against a running local Uvicorn server instead of the in-process FastAPI `TestClient`.
