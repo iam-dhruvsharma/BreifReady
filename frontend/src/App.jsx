@@ -154,7 +154,7 @@ function App() {
     if (error) throw error;
     setPage("landing");
   }} />;
-  if (guestMode) return <Workspace key="guest" user={guestUser} isGuest onSignOut={async () => { setGuestMode(false); setPage("landing"); }} />;
+  if (guestMode) return <Workspace key="guest" user={guestUser} isGuest onBecomeMember={() => { setGuestMode(false); setPage("signup"); }} onSignOut={async () => { setGuestMode(false); setPage("landing"); }} />;
   return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} onRequestPasswordReset={requestPasswordReset} onUpdatePassword={updatePassword} onGuest={() => { setGuestMode(true); setPage("dashboard"); }} />;
 }
 
@@ -180,7 +180,7 @@ function readSavedSettings(storageKey, user) {
   }
 }
 
-function Workspace({ user, isGuest, onSignOut }) {
+function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
   const [page, setPage] = useState("dashboard");
   const [projects, setProjects] = useState([]);
   const [projectsError, setProjectsError] = useState("");
@@ -562,6 +562,11 @@ function Workspace({ user, isGuest, onSignOut }) {
             <button className="signout-button" type="button" onClick={signOut}><LogOut size={16} aria-hidden="true"/><span>Sign Out</span></button>
           </div>
         </header>
+
+        {isGuest && <div className="guest-banner" role="status">
+          <div className="guest-banner-copy"><strong>Exploring as a guest</strong><span>Use the full workflow now. Create an account when you want to save briefs and client answers.</span></div>
+          <button type="button" onClick={onBecomeMember}>Create account <ArrowRight size={14}/></button>
+        </div>}
 
         <div className="content-wrap">
           {projectsError && <p role="alert">{projectsError}</p>}
@@ -1130,7 +1135,6 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
       <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to clarification questions</button>
       <div className="final-brief-heading">
         <div>
-          <p className="final-brief-kicker">Project brief</p>
           <h1>{projectTitle}</h1>
           {client && <p className="final-brief-client">Prepared for {client}</p>}
         </div>
@@ -1139,16 +1143,29 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
           <Button onClick={onSave} icon={CheckCheck} disabled={!project || saving}>{saving ? "Saving…" : "Save brief"}</Button>
         </div>
       </div>
+      <div className="brief-project-meta">
+        <div><span>Project</span><strong>{projectTitle}</strong></div>
+        <div><span>Client</span><strong>{client || "Not specified"}</strong></div>
+      </div>
+      <div className="brief-completion-overview">
+        <div className="brief-completion-stat"><span>Total requirements</span><strong>{analysisReady ? requirements.length : "—"}</strong></div>
+        <div className="brief-completion-stat confirmed"><span>Confirmed</span><strong>{analysisReady ? confirmed.length : "—"}</strong></div>
+        <div className="brief-completion-stat unresolved"><span>Open details</span><strong>{analysisReady ? unresolved.length : "—"}</strong></div>
+        <div className="brief-completion-stat deliverable-total"><span>Deliverables</span><strong>{totalDeliverables}</strong></div>
+      </div>
       <div className="final-brief-summary">
         <span className={`brief-status-indicator ${isReady ? "is-ready" : ""}`}><i/>{briefStatus}</span>
         {analysisReady
           ? <><span>{confirmed.length} of {requirements.length} requirements confirmed</span><span>{unresolved.length} unresolved</span></>
           : <span>Analysis pending</span>}
-        <span>{totalDeliverables} {totalDeliverables === 1 ? "deliverable" : "deliverables"}</span>
       </div>
     </header>
     <article className="surface-card final-document">
       <div className="brief-print-title"><h2>{projectTitle}</h2>{client && <p>Prepared for {client}</p>}</div>
+      <div className="document-top"><span>Project brief</span><span>{briefStatus}</span></div>
+      <h2>{projectTitle}</h2>
+      <p className="document-subtitle">Prepared for {client || "Client not specified"}</p>
+      <div className="document-rule"/>
       <section className="brief-editor">
         <label htmlFor="editable-project-brief">Editable brief</label>
         <textarea id="editable-project-brief" rows={5} maxLength={50000} value={project?.body || ""} onChange={(event) => onUpdate({ body: event.target.value })} placeholder="Write a short summary of the project."/>
@@ -1156,6 +1173,7 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
       </section>
       <h3>Project overview</h3>
       <div className="brief-section">
+        <h4>Project description</h4>
         {briefData.description?.trim() && <p>{briefData.description}</p>}
         {project?.request
           ? <div className="brief-source-copy"><span>Original client request</span><p>{project.request}</p></div>
@@ -1207,7 +1225,15 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
         <small>{question.category || "Functionality"} · {question.sent ? "Marked sent outside BriefReady" : "Prepared, not sent"} · {hasQuestionAnswer(question) ? "Answered" : "Pending"}</small>
         <p>{question.answer?.trim() || "No client response recorded yet."}</p>
       </div>)}</div> : <p className="brief-not-provided">No clarification questions have been added.</p>}
+      <div className="document-signoff"><span>Project brief</span><span>{isReady ? "Ready for review" : "Draft"}</span></div>
     </article>
+    <div className="final-brief-actions">
+      <span>{canMarkReady ? "All identified details have been reviewed." : "Resolve open questions before marking this brief ready for review."}</span>
+      <div className="brief-page-actions">
+        <Button variant="outline" onClick={onSave} icon={CheckCheck} disabled={!project || saving}>{saving ? "Saving…" : "Save brief"}</Button>
+        <Button onClick={() => window.print()} icon={FileText}>Export / Print PDF</Button>
+      </div>
+    </div>
   </section>;
 }
 
