@@ -132,6 +132,8 @@ function PasswordField({ label, name, ...inputProps }) {
   </div>;
 }
 
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 function AuthPage({ mode, navigate, onAuthenticate }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
@@ -149,10 +151,15 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
       setError("Your passwords don’t match yet.");
       return;
     }
+    const normalizedEmail = email.trim();
+    if (!emailPattern.test(normalizedEmail)) {
+      setError("Enter a valid email address, such as name@example.com.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
-      setNotice(await onAuthenticate({ email: email.trim(), password, name: name.trim(), isSignup }));
+      setNotice(await onAuthenticate({ email: normalizedEmail, password, name: name.trim(), isSignup }));
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -181,7 +188,7 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
         </div>
         <form className="entry-auth-form" onSubmit={submit}>
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
-          <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Please enter a valid email" required/></label>
+          <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setNotice(""); }} placeholder="Please enter a valid email" required/></label>
           <PasswordField key={mode} label="Password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/>
           {isSignup && <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/>}
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
