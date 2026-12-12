@@ -69,3 +69,10 @@
 .entry-preview-facts{position:relative;z-index:3;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .entry-preview-facts .entry-float-note{position:static;animation:none;width:100%;justify-content:flex-start}
 @media(max-width:600px){.entry-preview-facts{grid-template-columns:1fr}.entry-preview-facts .entry-float-note{max-width:none}}
+
+.entry-password-field{display:grid;gap:7px}
+.entry-password-input{position:relative}
+.entry-auth-form .entry-password-input input{padding-inline-end:44px}
+.entry-password-input input::-ms-reveal{display:none}
+.entry-password-input button{position:absolute;inset-block:3px;inset-inline-end:3px;display:grid;place-items:center;width:36px;border:0;border-radius:6px;background:transparent;color:#a3b5aa;cursor:pointer}
+.entry-password-input button:hover{background:rgba(255,255,255,.06);color:#e8eee9}

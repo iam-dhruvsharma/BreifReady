@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  ArrowRight, ArrowUpRight, Check, CircleHelp, ClipboardCheck,
+  ArrowRight, ArrowUpRight, Check, CircleHelp, ClipboardCheck, Eye, EyeOff,
   FileText, MessageCircle, Sparkles
 } from "lucide-react";
 import "./entry.css";
@@ -116,6 +116,22 @@ function LandingPage({ navigate }) {
   </div>;
 }
 
+function PasswordField({ label, name, ...inputProps }) {
+  const [visible, setVisible] = useState(false);
+  const inputId = `entry-${name}`;
+  const Icon = visible ? EyeOff : Eye;
+
+  return <div className="entry-password-field">
+    <label htmlFor={inputId}>{label}</label>
+    <div className="entry-password-input">
+      <input {...inputProps} id={inputId} name={name} type={visible ? "text" : "password"}/>
+      <button type="button" aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`} aria-controls={inputId} onClick={() => setVisible(value => !value)}>
+        <Icon size={16} aria-hidden="true"/>
+      </button>
+    </div>
+  </div>;
+}
+
 function AuthPage({ mode, navigate, onAuthenticate }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
@@ -166,8 +182,8 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
         <form className="entry-auth-form" onSubmit={submit}>
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
           <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required/></label>
-          <label>Password<input type="password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/></label>
-          {isSignup && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/></label>}
+          <PasswordField key={mode} label="Password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/>
+          {isSignup && <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/>}
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           <EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : isSignup ? "Create account" : "Log in"}</EntryButton>
