@@ -4,6 +4,26 @@
 
 The production frontend's `VITE_API_URL` points to the [BriefReady API on Render](https://briefready-backend-79s2.onrender.com).
 
+## Start here
+
+BriefReady turns a client's original message into a structured project workspace. It keeps the source request attached to the project, stores confirmed and unresolved requirements, and lets the team save an editable brief and checklist.
+
+For a quick walkthrough:
+
+1. Open the [production app](https://project-wlp4e.vercel.app/) and sign in.
+2. Choose **Create New Brief**, then try either **Try a Vague Example** or **Try a Detailed Example**.
+3. Review the populated fields and click **Analyse Request**.
+4. Open **My Briefs** to reopen saved work and verify it persists after a refresh.
+
+The production deployment uses Vercel for the React frontend, Render for the FastAPI API, and Supabase for authentication and project data. The current production analysis service is not configured, so analysis results may remain pending while the original request stays available.
+
+### Repository map
+
+- `frontend/` contains the React application and production build configuration.
+- `backend/` contains the FastAPI API, Supabase access layer, and AI integration interfaces.
+- `supabase/migrations/` contains the database schema baseline and row-level security setup.
+- `examples/ai/` contains the dummy test cases used to exercise the project and requirements flow.
+
 ## Run the FastAPI backend locally
 
 From the repository root in PowerShell:
