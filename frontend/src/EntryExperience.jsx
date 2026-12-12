@@ -133,7 +133,15 @@ function PasswordField({ label, name, ...inputProps }) {
   </div>;
 }
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const emailPattern = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const commonEmailTypos = new Set(["gmail.co", "gmal.com", "gmial.com", "gmai.com", "gmail.con", "yahoo.co", "yaho.com", "hotmal.com", "outlook.co"]);
+
+function isValidEmail(value) {
+  if (!emailPattern.test(value) || value.includes("..")) return false;
+  const [localPart, domain] = value.split("@");
+  if (!localPart || localPart.startsWith(".") || localPart.endsWith(".")) return false;
+  return !commonEmailTypos.has(domain.toLowerCase());
+}
 
 function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
   const isSignup = mode === "signup";
@@ -155,7 +163,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
       return;
     }
     const normalizedEmail = email.trim();
-    if (!emailPattern.test(normalizedEmail)) {
+    if (!isValidEmail(normalizedEmail)) {
       setError("Enter a valid email address, such as name@example.com.");
       return;
     }
