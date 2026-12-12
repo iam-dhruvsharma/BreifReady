@@ -73,7 +73,6 @@ function LandingPage({ navigate, onGuest }) {
         <a href="#preview">The workspace</a>
       </nav>
       <div className="entry-nav-actions">
-        <button className="entry-nav-login" type="button" onClick={onGuest}>Try without account</button>
         <button className="entry-nav-login" type="button" onClick={() => navigate("login")}>Log in</button>
         <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Get started</EntryButton>
       </div>
@@ -86,7 +85,7 @@ function LandingPage({ navigate, onGuest }) {
           <h1>Turn client conversations into <em>clear direction.</em></h1>
           <p className="entry-hero-description">BriefReady helps you organise requirements, surface open questions and shape a project brief that stays true to what your client said.</p>
           <div className="entry-hero-actions">
-            <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Create your workspace</EntryButton>
+            <EntryButton onClick={onGuest} icon={ArrowRight}>Create your workspace</EntryButton>
             <EntryButton variant="quiet" onClick={() => navigate("login")}>Log in</EntryButton>
           </div>
           <div className="entry-hero-caption"><span className="entry-caption-line"/>A calmer start to every project.</div>
@@ -310,7 +309,6 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
         </form>
         }
         <div className="entry-auth-switch">{isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isSignup ? "login" : "signup")}>{isSignup ? "Log in" : "Create an account"}</button></div>
-        <button className="entry-guest-link" type="button" onClick={onGuest}>Continue without an account</button>
       </section>
     </main>
   </div>;
