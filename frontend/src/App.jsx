@@ -983,50 +983,56 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
     source: "custom",
   }]);
 
-  return <>
-    <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to clarification questions</button>
-    <PageHeading
-      eyebrow="STEP 05 / 05"
-      title="Your Project Brief"
-      description="Your client's requirements, organised into one clear project plan."
-      action={<span className={`brief-status-indicator ${isReady ? "is-ready" : ""}`}><i/>{briefStatus}</span>}
-    />
-    <div className="brief-project-meta"><div><span>PROJECT</span><strong>{project?.name || "Untitled brief"}</strong></div><div><span>CLIENT</span><strong>{project?.client && project.client !== "Client not specified" ? project.client : "Not specified"}</strong></div></div>
-    <div className="brief-completion-overview">
-      <div className="brief-completion-stat"><span>TOTAL REQUIREMENTS</span><strong>{analysisReady ? requirements.length : "—"}</strong></div>
-      <div className="brief-completion-stat confirmed"><span>CONFIRMED</span><strong>{analysisReady ? confirmed.length : "—"}</strong></div>
-      <div className="brief-completion-stat unresolved"><span>UNRESOLVED DETAILS</span><strong>{analysisReady ? unresolved.length : "—"}</strong></div>
-      <div className="brief-completion-stat deliverable-total"><span>DELIVERABLES</span><strong>{totalDeliverables}</strong></div>
-    </div>
-    <div className="brief-toolbar"><span><FileCheck2 size={15}/> PROJECT BRIEF / {briefStatus.toUpperCase()}</span><span className="draft-label">{isReady ? "READY FOR REVIEW" : "DRAFT · REVIEW BEFORE APPROVAL"}</span></div>
-    <article className="surface-card final-document">
-      <div className="document-top"><div className="document-brand">BRIEF<span>READY</span></div><span>PROJECT SCOPE / 01</span></div>
-      <h2>{project?.name || "Project brief"}</h2>
-      <p className="document-subtitle">Prepared for {project?.client && project.client !== "Client not specified" ? project.client : "Client not specified"}</p>
-      <div className="document-rule"/>
-      <h3>01 / Project overview</h3>
-      <div className="brief-section">
-        <h4>Project name</h4><p>{project?.name || "Untitled brief"}</p>
-        <h4>Client</h4><p>{project?.client && project.client !== "Client not specified" ? project.client : "Not specified"}</p>
-        <h4>Project description</h4>
-        {briefData.description?.trim()
-          ? <p>{briefData.description}</p>
-          : project?.request
-            ? <div className="brief-source-copy"><span>ORIGINAL CLIENT REQUEST · VERBATIM</span><p>{project.request}</p></div>
-            : <p className="brief-not-provided">To be confirmed from the original client request.</p>}
+  const projectTitle = project?.name || "Untitled brief";
+  const client = project?.client === "Client not specified" ? "" : project?.client;
+
+  return <section className="final-brief">
+    <header className="final-brief-header">
+      <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to clarification questions</button>
+      <div className="final-brief-heading">
+        <div>
+          <p className="final-brief-kicker">Project brief</p>
+          <h1>{projectTitle}</h1>
+          {client && <p className="final-brief-client">Prepared for {client}</p>}
+        </div>
+        <div className="brief-page-actions">
+          <Button variant="outline" onClick={() => window.print()} icon={FileText}>Print / PDF</Button>
+          <Button onClick={onSave} icon={CheckCheck} disabled={!project || saving}>{saving ? "Saving…" : "Save brief"}</Button>
+        </div>
       </div>
-      <label>Editable brief<textarea aria-label="Editable brief" rows={5} maxLength={50000} value={project?.body || ""} onChange={(event) => onUpdate({ body: event.target.value })}/></label>
-      <h3>02 / Project objectives</h3>
+      <div className="final-brief-summary">
+        <span className={`brief-status-indicator ${isReady ? "is-ready" : ""}`}><i/>{briefStatus}</span>
+        {analysisReady
+          ? <><span>{confirmed.length} of {requirements.length} requirements confirmed</span><span>{unresolved.length} unresolved</span></>
+          : <span>Analysis pending</span>}
+        <span>{totalDeliverables} {totalDeliverables === 1 ? "deliverable" : "deliverables"}</span>
+      </div>
+    </header>
+    <article className="surface-card final-document">
+      <div className="brief-print-title"><h2>{projectTitle}</h2>{client && <p>Prepared for {client}</p>}</div>
+      <section className="brief-editor">
+        <label htmlFor="editable-project-brief">Editable brief</label>
+        <textarea id="editable-project-brief" rows={5} maxLength={50000} value={project?.body || ""} onChange={(event) => onUpdate({ body: event.target.value })} placeholder="Write a short summary of the project."/>
+        <p className="brief-print-body">{project?.body}</p>
+      </section>
+      <h3>Project overview</h3>
+      <div className="brief-section">
+        {briefData.description?.trim() && <p>{briefData.description}</p>}
+        {project?.request
+          ? <div className="brief-source-copy"><span>Original client request</span><p>{project.request}</p></div>
+          : !briefData.description?.trim() && <p className="brief-not-provided">No client request recorded.</p>}
+      </div>
+      <h3>Project objectives</h3>
       {briefData.objectives?.length
         ? <ul className="brief-list">{briefData.objectives.map((objective, index) => <li key={`${index}-${objective}`}><Check size={14}/><span>{objective}</span></li>)}</ul>
         : <p className="brief-not-provided">Objectives have not been identified in the available analysis.</p>}
-      <h3>03 / Scope of work</h3>
+      <h3>Scope of work</h3>
       {briefData.scope?.length
         ? <ul className="brief-list">{briefData.scope.map((item, index) => <li key={`${index}-${item}`}><Check size={14}/><span>{item}</span></li>)}</ul>
         : confirmed.length
           ? <div className="brief-scope-list">{confirmed.map((requirement) => <div key={requirement.id}><strong>{requirement.title}</strong><p>{requirement.detail}</p></div>)}</div>
           : <p className="brief-not-provided">Scope of work has not been confirmed.</p>}
-      <h3>04 / Deliverables</h3>
+      <h3>Deliverables</h3>
       <div className="brief-deliverable-list">
         {deliverables.map((deliverable, index) => <div className="brief-deliverable-row" key={deliverable.id}>
           <input type="checkbox" checked={Boolean(deliverable.completed)} onChange={(event) => updateDeliverables((old) => old.map((item) => item.id === deliverable.id ? { ...item, completed: event.target.checked } : item))} aria-label={`Mark ${deliverable.title || `deliverable ${index + 1}`} complete`}/>
@@ -1037,12 +1043,12 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
       </div>
       {deliverables.length === 0 && <p className="brief-not-provided">No deliverables were identified yet. Add the expected outputs as they are agreed.</p>}
       <button type="button" className="add-deliverable-button" onClick={addDeliverable}><Plus size={14}/> Add deliverable</button>
-      <h3>05 / Timeline and deadlines</h3>
+      <h3>Timeline and deadlines</h3>
       <div className="brief-data-field"><strong>Timeline</strong><p>{timeline}</p></div>
-      <h3>06 / Budget and resources</h3>
+      <h3>Budget and resources</h3>
       <div className="brief-data-field"><strong>Budget</strong><p>{budget}</p></div>
       <div className="brief-data-field"><strong>Resources</strong>{briefData.resources?.length ? <ul>{briefData.resources.map((resource, index) => <li key={`${index}-${resource}`}>{resource}</li>)}</ul> : <p>To be confirmed</p>}</div>
-      <h3>07 / Requirements and constraints</h3>
+      <h3>Requirements and constraints</h3>
       {briefData.constraints?.length > 0 && <div className="brief-constraints"><strong>INITIAL ANALYSIS NOTES</strong>{briefData.constraints.map((constraint, index) => <p key={`${index}-${constraint}`}>{constraint}</p>)}</div>}
       {requirements.length
         ? <div className="brief-requirement-list">{requirements.map((requirement) => {
@@ -1056,22 +1062,14 @@ function FinalBrief({ project, requirements, questions, deliverables, onUpdate, 
           </div>;
         })}</div>
         : <p className="brief-not-provided">{analysisReady ? "No requirements were returned by the analysis." : "Analysis is pending. No requirements or constraints have been generated."}</p>}
-      <h3>08 / Clarification questions</h3>
+      <h3>Clarification questions</h3>
       {questions.length ? <div className="brief-questions-list">{questions.map((question) => <div className="brief-question-entry" key={question.id}>
         <strong>{question.text || "Untitled question"}</strong>
         <small>{question.category || "Functionality"} · {question.sent ? "Marked sent outside BriefReady" : "Prepared, not sent"} · {hasQuestionAnswer(question) ? "Answered" : "Pending"}</small>
         <p>{question.answer?.trim() || "No client response recorded yet."}</p>
       </div>)}</div> : <p className="brief-not-provided">No clarification questions have been added.</p>}
-      <div className="document-signoff"><span>BRIEFREADY / PROJECT WORKSPACE</span><span>{isReady ? "READY FOR REVIEW" : "END OF DRAFT"}</span></div>
     </article>
-    <div className="final-brief-actions">
-      <span>{canMarkReady ? "All identified details have been reviewed." : "Resolve open questions before marking this brief ready for review."}</span>
-      <div className="brief-page-actions">
-        <Button variant="outline" onClick={onSave} icon={CheckCheck} disabled={!project || saving}>{saving ? "Saving…" : "Save brief"}</Button>
-        <Button onClick={() => window.print()} icon={FileText}>Export / Print PDF</Button>
-      </div>
-    </div>
-  </>;
+  </section>;
 }
 
 export default App;
