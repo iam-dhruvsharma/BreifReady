@@ -61,3 +61,20 @@ export function toWorkspaceProject(record) {
     })) || [],
   };
 }
+
+export async function loadClarifications(projectId) {
+  const { data, error } = await supabase
+    .from("project_clarifications")
+    .select("questions")
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load saved clarification questions. Please try again.");
+  return data?.questions ?? null;
+}
+
+export async function saveClarifications(projectId, questions) {
+  const { error } = await supabase
+    .from("project_clarifications")
+    .upsert({ project_id: projectId, questions }, { onConflict: "project_id" });
+  if (error) throw new Error("Could not save clarification questions. Please try again.");
+}

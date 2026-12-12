@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import EntryExperience from "./EntryExperience.jsx";
-import { listProjects, projectRequest, supabase, toWorkspaceProject } from "./projectApi.js";
+import { loadClarifications, saveClarifications, listProjects, projectRequest, supabase, toWorkspaceProject } from "./projectApi.js";
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
@@ -254,13 +254,16 @@ function Workspace({ user, onSignOut }) {
     if (busy) return;
     setBusy(true);
     try {
-      const record = await projectRequest("/projects/" + project.id);
+      const [record, savedQuestions] = await Promise.all([
+        projectRequest("/projects/" + project.id),
+        loadClarifications(project.id),
+      ]);
       const saved = toWorkspaceProject(record);
       setActiveProject(saved);
       setRequest(saved.request);
       setProjectName(saved.name);
       setClientName("");
-      setQuestions(questionsFromFindings(saved.analysis || []));
+      setQuestions(savedQuestions ?? questionsFromFindings(saved.analysis || []));
       navigate("overview");
     } catch (error) {
       notify(error.message);
@@ -357,6 +360,24 @@ function Workspace({ user, onSignOut }) {
         method: "PUT", data: { body: project.body || "", checklist },
       });
       notify("Brief and checklist saved.");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const persistQuestions = async (continueToBrief = false) => {
+    if (!activeProject || busy) return;
+    if (questions.some((question) => !question.text.trim())) {
+      notify("Fill in or remove blank questions before saving.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveClarifications(activeProject.id, questions);
+      notify("Questions and responses saved.");
+      if (continueToBrief) navigate("brief");
     } catch (error) {
       notify(error.message);
     } finally {
@@ -501,7 +522,7 @@ function Workspace({ user, onSignOut }) {
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} busy={busy} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate("questions")} onBrief={() => navigate("brief")}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onQuestions={() => navigate("questions")} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
-          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate("analysis")} onBrief={() => navigate("brief")}/>}
+          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate("analysis")} onSave={() => persistQuestions()} onBrief={() => persistQuestions(true)} saving={busy}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
           {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onUpdate={(changes) => updateBriefProject(activeProject?.id, changes)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject)} saving={busy}/>}
           {page === "settings" && <SettingsPage settingsKey={settingsKey} email={user.email} settings={settings} setSettings={setSettings} notify={notify}/>}
@@ -870,7 +891,7 @@ function ProjectOverview({ project, requirements, questionCount, onAnalyze, onQu
 
 const QUESTION_CATEGORIES = ["Timeline", "Budget", "Design", "Functionality", "Content", "Technical Requirements"];
 
-function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief }) {
+function Questions({ project, questions, setQuestions, addQuestion, onBack, onSave, onBrief, saving }) {
   const answeredCount = questions.filter(hasQuestionAnswer).length;
   const pendingCount = questions.length - answeredCount;
   const analysisReady = Array.isArray(project?.analysis);
@@ -939,7 +960,10 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
     </section>
     <div className="question-actions">
       <Button variant="outline" onClick={onBack} icon={ArrowLeft}>Back to Analysis</Button>
-      <Button onClick={onBrief} icon={ArrowRight}>Generate Project Brief</Button>
+      <div className="brief-page-actions">
+        <Button variant="outline" onClick={onSave} icon={CheckCheck} disabled={!project || saving}>{saving ? "Saving…" : "Save questions"}</Button>
+        <Button onClick={onBrief} icon={ArrowRight} disabled={!project || saving}>Generate Project Brief</Button>
+      </div>
     </div>
   </>;
 }
