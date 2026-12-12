@@ -118,6 +118,9 @@ function App() {
       ? await supabase.auth.signUp({ ...credentials, options: { data: { full_name: name } } })
       : await supabase.auth.signInWithPassword(credentials);
     if (error) throw error;
+    if (isSignup && !data.session && data.user?.identities && data.user.identities.length === 0) {
+      return { alreadyRegistered: true };
+    }
     return data.session ? { notice: "" } : { requiresVerification: true };
   }
 

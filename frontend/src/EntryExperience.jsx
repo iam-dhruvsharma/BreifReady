@@ -179,6 +179,10 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
     setNotice("");
     try {
       const result = await onAuthenticate({ email: normalizedEmail, password, name: name.trim(), isSignup });
+      if (result?.alreadyRegistered) {
+        setError("This email is already registered or awaiting verification. Try Log in.");
+        return;
+      }
       if (result?.requiresVerification) {
         setEmail(normalizedEmail);
         setVerificationPending(true);
