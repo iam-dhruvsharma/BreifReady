@@ -50,8 +50,10 @@ function WorkflowPreview() {
       </div>
       <footer className="entry-preview-footer"><span><FileText size={13}/> A brief that stays grounded in the conversation</span><ArrowUpRight size={14}/></footer>
     </article>
-    <div className="entry-float-note entry-float-note-top"><span><ClipboardCheck size={14}/></span><div><strong>Clear next steps</strong><small>Ready to review</small></div></div>
-    <div className="entry-float-note entry-float-note-bottom"><span><Check size={13}/></span><div><strong>Source-led</strong><small>Client words stay connected</small></div></div>
+    <div className="entry-preview-facts" aria-label="Brief preview details">
+      <div className="entry-float-note"><span><ClipboardCheck size={14}/></span><div><strong>Clear the Next Steps</strong><small>Ready to review</small></div></div>
+      <div className="entry-float-note"><span><Check size={13}/></span><div><strong>Source Lead</strong><small>Client words stay connected</small></div></div>
+    </div>
   </div>;
 }
 
