@@ -6,7 +6,7 @@ import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
   FileCheck2, FileText, FolderKanban, LayoutDashboard,
-  LoaderCircle, LogOut, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, ShieldCheck,
+  LoaderCircle, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, ShieldCheck,
   Sparkles, X, Zap
 } from "lucide-react";
 
@@ -548,7 +548,6 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
             <span className="breadcrumb">Workspace</span><span className="crumb-slash">/</span><span className="breadcrumb-current">{pageTitle}</span>
           </div>
           <div className="topbar-actions">
-            <div className="system-status"><span className="status-dot"/> Workspace overview</div>
             <div className="notification-wrap">
               <button className="icon-button notification-button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Notifications" aria-expanded={notificationsOpen}>
                 <Bell size={18}/>{unreadNotifications > 0 && <i/>}
@@ -564,15 +563,8 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
                 </div> : <div className="notification-empty"><CheckCheck size={18}/><strong>You're all caught up</strong><p>Brief updates will appear here as you work.</p></div>}
               </div>}
             </div>
-            <button className="top-avatar" type="button" onClick={() => navigate("settings")} aria-label="Open account settings">{profileInitial}</button>
-            <button className="signout-button" type="button" onClick={signOut}><LogOut size={16} aria-hidden="true"/><span>Sign Out</span></button>
           </div>
         </header>
-
-        {isGuest && <div className="guest-banner" role="status">
-          <div className="guest-banner-copy"><strong>Exploring as a guest</strong><span>Use the full workflow now. Create an account when you want to save briefs and client answers.</span></div>
-          <button type="button" onClick={onBecomeMember}>Create account <ArrowRight size={14}/></button>
-        </div>}
 
         <div className="content-wrap">
           {projectsError && <p role="alert">{projectsError}</p>}
