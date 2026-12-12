@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import EntryExperience from "./EntryExperience.jsx";
 import { loadClarifications, saveClarifications, listProjects, projectRequest, supabase, toWorkspaceProject } from "./projectApi.js";
+import { AuroraBackground } from "./components/ui/aurora-background.jsx";
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
   FileCheck2, FileText, FolderKanban, LayoutDashboard,
-  LoaderCircle, LogOut, Menu, MessageCircle, MoreHorizontal, Plus, Search, Settings, ShieldCheck,
+  LoaderCircle, LogOut, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, ShieldCheck,
   Sparkles, X, Zap
 } from "lucide-react";
 
@@ -200,6 +201,7 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
   const [clientName, setClientName] = useState("");
   const [toast, setToast] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [filter, setFilter] = useState("All");
 
   useEffect(() => {
@@ -452,6 +454,11 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
     { id: "projects", label: "My Briefs", icon: FolderKanban },
   ];
 
+  const recentProjects = useMemo(() => projects
+    .slice()
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
+    .slice(0, 5), [projects]);
+
   const notificationItems = useMemo(() => settings.briefUpdates ? projects
     .slice()
     .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
@@ -475,31 +482,22 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
   }[page] || "Overview";
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${page === "dashboard" ? "dashboard-shell" : ""} ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}`}>
+      <AuroraBackground />
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
-      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+      <aside id="app-sidebar" className={`sidebar ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${mobileNav ? "sidebar-open" : ""}`} aria-label="Primary navigation">
         <div className="brand">
           <div className="brand-mark"><CommandMark /></div>
           <span>brief<span className="brand-light">ready</span></span>
+          <button className="icon-button sidebar-collapse-toggle" type="button" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {sidebarCollapsed ? <PanelLeftOpen size={17}/> : <PanelLeftClose size={17}/>}
+          </button>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Close menu"><X size={18}/></button>
         </div>
-        <div className="workspace-switcher-wrap">
-          <button className="workspace-switcher" type="button" onClick={() => setWorkspaceOpen((open) => !open)} aria-expanded={workspaceOpen} aria-haspopup="menu">
-            <div className="workspace-avatar">{workspaceName.charAt(0).toUpperCase() || "W"}</div>
-            <div className="workspace-copy"><strong>{workspaceName}</strong><span>Free plan</span></div>
-            <ChevronDown size={15} className="muted-icon"/>
-          </button>
-          {workspaceOpen && <div className="workspace-menu" role="menu">
-            <button role="menuitem" onClick={() => navigate("projects")}><FolderKanban size={16}/><span>My Workspace</span></button>
-            <button role="menuitem" onClick={() => navigate("settings")}><Settings size={16}/><span>Account Settings</span></button>
-            <button role="menuitem" onClick={() => navigate("help")}><CircleHelp size={16}/><span>Help Center</span></button>
-            <div className="workspace-menu-divider"/>
-            <button role="menuitem" className="workspace-signout" onClick={signOut}><ArrowLeft size={16}/><span>Sign Out</span></button>
-          </div>}
-        </div>
+        <div className="sidebar-primary-navigation">
         <div className="nav-label">WORKSPACE</div>
-        <nav className="side-nav">
+        <nav className="side-nav" aria-label="Workspace navigation">
           {navItems.map(({ id, label, icon: Icon }) => (
             <button key={id} className={`nav-item ${page === id || (id === "projects" && ["create","overview","analysis","questions","client","brief"].includes(page)) ? "active" : ""}`} onClick={() => id === "request" ? beginNewBrief() : navigate(id)}>
               <Icon size={17}/><span>{label}</span>
@@ -507,16 +505,24 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
             </button>
           ))}
         </nav>
+        </div>
+        <section className="sidebar-recent" aria-label="Recent briefs">
+          <div className="sidebar-recent-heading">
+            <span className="nav-label">RECENT BRIEFS</span>
+            <button className="sidebar-view-all" type="button" onClick={() => navigate("projects")} aria-label="View all briefs" title="View all briefs"><span>View all</span><ArrowUpRight size={13}/></button>
+          </div>
+          {recentProjects.length > 0 ? <div className="sidebar-recent-list">
+            {recentProjects.map((project) => <div className="sidebar-project-item" key={project.id}>
+              <button className="sidebar-recent-item" type="button" onClick={() => openProject(project)} aria-label={`Open ${project.name}`} title={project.name}>
+                <FileText size={15} aria-hidden="true"/><span><strong>{project.name}</strong><small>{formatProjectDate(project)}</small></span>
+              </button>
+            </div>)}
+          </div> : <div className="sidebar-recent-empty" title="No saved briefs yet."><FileText size={15} aria-hidden="true"/><span>No saved briefs yet.</span></div>}
+        </section>
         <div className="nav-label tools-label">TOOLS</div>
         <button className={`nav-item ${page === "settings" ? "active" : ""}`} onClick={() => navigate("settings")}><Settings size={17}/><span>Settings</span></button>
         <button className={`nav-item ${page === "help" ? "active" : ""}`} onClick={() => navigate("help")}><CircleHelp size={17}/><span>Help center</span></button>
         <div className="sidebar-bottom">
-          <div className="upgrade-card">
-            <div className="upgrade-icon"><Zap size={15}/></div>
-            <strong>Make every brief clearer.</strong>
-            <p>Keep decisions, scope and deliverables in one place.</p>
-            <button onClick={() => navigate("projects")}>Explore workspace <ArrowUpRight size={13}/></button>
-          </div>
           <div className="profile-menu-wrap">
             <button className="profile-row" type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-expanded={profileMenuOpen} aria-haspopup="menu">
               <div className="profile-avatar">{profileInitial}</div>
@@ -571,7 +577,7 @@ function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
         <div className="content-wrap">
           {projectsError && <p role="alert">{projectsError}</p>}
           <div key={page} className={`page-transition page-transition-${page}`}>
-          {page === "dashboard" && <Dashboard projects={projects} onCreate={beginNewBrief} onOpen={openProject} onNavigate={navigate}/>}
+          {page === "dashboard" && <Dashboard onCreate={beginNewBrief}/>}
           {page === "projects" && <Projects projects={projects} onCreate={beginNewBrief} onOpen={openProject}/>}
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} busy={busy} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate("questions")} onBrief={() => navigate("brief")}/>}
@@ -696,40 +702,14 @@ function HelpCenter({ onNavigate, onCreate }) {
   </>;
 }
 
-function Dashboard({ projects, onCreate, onOpen, onNavigate }) {
-  return <>
-    <section className="dashboard-welcome surface-card">
-      <div className="welcome-copy">
-        <Eyebrow dot>YOUR BRIEFREADY WORKSPACE</Eyebrow>
-        <h1>Turn client conversations<br/><em>into clear project briefs.</em></h1>
-        <p>Organise requirements, identify missing information and shape a useful next step with AI.</p>
-        <Button onClick={onCreate} icon={Plus}>Create New Brief</Button>
-      </div>
-      <div className="welcome-note"><div className="welcome-note-icon"><ShieldCheck size={19}/></div><strong>Clarity before you create.</strong><span>Keep the client’s words close while you turn them into decisions, questions and a working brief.</span></div>
-    </section>
-
-    <section className="dashboard-create-card">
-      <div className="create-card-icon"><FileText size={20}/></div>
-      <div><Eyebrow>START HERE</Eyebrow><h2>Start a New Project Brief</h2><p>Paste your client’s message and let BriefReady organise the requirements.</p></div>
-      <Button onClick={onCreate} icon={ArrowRight}>Create New Brief</Button>
-    </section>
-
-    <section className="section-block recent-briefs">
-      <div className="section-head"><div><Eyebrow>YOUR WORKSPACE</Eyebrow><h2>Recent briefs</h2></div>{projects.length > 0 && <button className="text-link" onClick={() => onNavigate("projects")}>My Briefs <ArrowUpRight size={14}/></button>}</div>
-      {projects.length > 0 ? <div className="recent-brief-list">{projects.slice().sort((a,b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0)).slice(0,3).map((project) => <button className="recent-brief-row" key={project.id} onClick={() => onOpen(project)}>
-        <span className="recent-brief-icon"><FileText size={17}/></span><span className="recent-brief-title"><strong>{project.name}</strong><small>{formatProjectDate(project)}</small></span><span className={`brief-status ${project.status === "Completed" ? "is-complete" : "is-draft"}`}>{project.status === "Completed" ? "Completed" : "Draft"}</span><ArrowUpRight size={16} className="muted-icon"/>
-      </button>)}</div> : <div className="brief-empty-state"><div className="empty-file-icon"><FileText size={20}/></div><div><strong>No briefs yet.</strong><p>Your generated project briefs will appear here.</p></div><Button variant="outline" onClick={onCreate} icon={Plus}>Create Your First Brief</Button></div>}
-    </section>
-
-    <section className="section-block how-it-works">
-      <div className="section-head"><div><Eyebrow>THREE SIMPLE STEPS</Eyebrow><h2>How BriefReady works</h2></div></div>
-      <div className="how-steps">
-        <article><span className="step-number">01</span><div className="how-step-icon"><ClipboardList size={17}/></div><h3>Paste</h3><p>Add the client’s message or project requirements.</p></article>
-        <article><span className="step-number">02</span><div className="how-step-icon"><Sparkles size={17}/></div><h3>Analyse</h3><p>AI identifies confirmed, unclear and missing information.</p></article>
-        <article><span className="step-number">03</span><div className="how-step-icon"><FileCheck2 size={17}/></div><h3>Generate</h3><p>Get an editable brief, clarification questions and checklist.</p></article>
-      </div>
-    </section>
-  </>;
+function Dashboard({ onCreate }) {
+  return <section className="dashboard-welcome">
+    <div className="welcome-copy">
+      <h1>Welcome to <em>BriefReady.</em></h1>
+      <p>Turn client conversations into clear requirements, useful questions and project briefs.</p>
+      <Button onClick={onCreate} icon={Plus}>Create New Brief</Button>
+    </div>
+  </section>;
 }
 
 function StatCard({ label, value, note, icon: Icon, trend }) {
