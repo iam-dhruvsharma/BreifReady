@@ -102,6 +102,8 @@ function hasQuestionAnswer(question) {
 function App() {
   const [page, setPage] = useState("landing");
   const [session, setSession] = useState(undefined);
+  const [guestMode, setGuestMode] = useState(false);
+  const guestUser = { id: "guest", email: "Guest mode", user_metadata: { full_name: "Guest" } };
 
   useEffect(() => {
     if (!supabase) return;
@@ -125,12 +127,13 @@ function App() {
     if (error) throw error;
   }
 
-  if (session) return <Workspace key={session.user.id} user={session.user} onSignOut={async () => {
+  if (session) return <Workspace key={session.user.id} user={session.user} isGuest={false} onSignOut={async () => {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) throw error;
     setPage("landing");
   }} />;
-  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} />;
+  if (guestMode) return <Workspace key="guest" user={guestUser} isGuest onSignOut={async () => { setGuestMode(false); setPage("landing"); }} />;
+  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} onGuest={() => { setGuestMode(true); setPage("dashboard"); }} />;
 }
 
 function readSavedSettings(storageKey, user) {
@@ -155,7 +158,7 @@ function readSavedSettings(storageKey, user) {
   }
 }
 
-function Workspace({ user, onSignOut }) {
+function Workspace({ user, isGuest, onSignOut }) {
   const [page, setPage] = useState("dashboard");
   const [projects, setProjects] = useState([]);
   const [projectsError, setProjectsError] = useState("");
@@ -179,6 +182,7 @@ function Workspace({ user, onSignOut }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    if (isGuest) return () => controller.abort();
     listProjects(controller.signal)
       .then((records) => {
         if (!controller.signal.aborted) setProjects((current) => {
@@ -190,7 +194,7 @@ function Workspace({ user, onSignOut }) {
         if (!controller.signal.aborted) setProjectsError(error.message);
       });
     return () => controller.abort();
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("compact-mode", settings.compactMode);
@@ -291,6 +295,14 @@ function Workspace({ user, onSignOut }) {
     }
     setBusy(true);
     try {
+      if (isGuest) {
+        const project = { id: `guest-${Date.now()}`, name: projectName.trim(), client: clientName.trim() || "Client not specified", request, analysisStatus: "pending", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+        setActiveProject(project);
+        setProjects([]);
+        setQuestions([]);
+        navigate("analysis");
+        return;
+      }
       const record = await projectRequest("/projects", {
         method: "POST",
         data: { title: projectName.trim(), original_request: request },
@@ -355,6 +367,10 @@ function Workspace({ user, onSignOut }) {
 
   const saveBrief = async (project) => {
     if (!project || busy) return;
+    if (isGuest) {
+      notify("Create an account to save this brief and checklist.");
+      return;
+    }
     const checklist = deliverables.map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) }));
     if (checklist.some((item) => !item.text)) {
       notify("Fill in or remove empty deliverables before saving.");
@@ -377,6 +393,11 @@ function Workspace({ user, onSignOut }) {
     if (!activeProject || busy) return;
     if (questions.some((question) => !question.text.trim())) {
       notify("Fill in or remove blank questions before saving.");
+      return;
+    }
+    if (isGuest) {
+      if (continueToBrief) navigate("brief");
+      else notify("Create an account to save questions and responses.");
       return;
     }
     setBusy(true);
@@ -527,7 +548,7 @@ function Workspace({ user, onSignOut }) {
           {page === "projects" && <Projects projects={projects} onCreate={beginNewBrief} onOpen={openProject}/>}
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} busy={busy} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate("questions")} onBrief={() => navigate("brief")}/>}
-          {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onQuestions={() => navigate("questions")} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
+          {page === "analysis" && <AnalysisResults project={activeProject} isGuest={isGuest} onBack={() => navigate("request")} onQuestions={() => navigate("questions")} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
           {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate("analysis")} onSave={() => persistQuestions()} onBrief={() => persistQuestions(true)} saving={busy}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
           {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onUpdate={(changes) => updateBriefProject(activeProject?.id, changes)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject)} saving={busy}/>}
@@ -827,7 +848,7 @@ function RequestPage({ request, setRequest, name, setName, client, setClient, on
   </div>;
 }
 
-function AnalysisResults({ project, onBack, onQuestions, onAnalysisResult, onAnalysisStatus }) {
+function AnalysisResults({ project, isGuest, onBack, onQuestions, onAnalysisResult, onAnalysisStatus }) {
   const [attempt, setAttempt] = useState(0);
   const [analysis, setAnalysis] = useState(() => Array.isArray(project?.analysis)
     ? { status: "complete", findings: project.analysis }
@@ -866,7 +887,7 @@ function AnalysisResults({ project, onBack, onQuestions, onAnalysisResult, onAna
         .then(parseAnalysisResponse)
         .then(async ({ findings, briefData }) => {
           if (cancelled) return;
-          await projectRequest("/projects/" + project.id + "/requirements", {
+          if (!isGuest) await projectRequest("/projects/" + project.id + "/requirements", {
             method: "PUT", signal: controller.signal,
             data: { items: findings.map((finding) => ({
               description: finding.title + (finding.detail ? " — " + finding.detail : ""),
@@ -888,7 +909,7 @@ function AnalysisResults({ project, onBack, onQuestions, onAnalysisResult, onAna
       cancelled = true;
       controller.abort();
     };
-  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.id, project?.name, project?.request]);
+  }, [attempt, isGuest, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.id, project?.name, project?.request]);
 
   const counts = ANALYSIS_STATUSES.map((status) => ({
     status,

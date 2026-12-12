@@ -57,7 +57,7 @@ function WorkflowPreview() {
   </div>;
 }
 
-function LandingPage({ navigate }) {
+function LandingPage({ navigate, onGuest }) {
   const workflow = [
     { icon: MessageCircle, number: "01", title: "Paste", copy: "Bring the client’s message into one clear workspace." },
     { icon: Sparkles, number: "02", title: "Analyse", copy: "See what’s confirmed, what needs a question and what’s missing." },
@@ -73,6 +73,7 @@ function LandingPage({ navigate }) {
         <a href="#preview">The workspace</a>
       </nav>
       <div className="entry-nav-actions">
+        <button className="entry-nav-login" type="button" onClick={onGuest}>Try without account</button>
         <button className="entry-nav-login" type="button" onClick={() => navigate("login")}>Log in</button>
         <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Get started</EntryButton>
       </div>
@@ -134,7 +135,7 @@ function PasswordField({ label, name, ...inputProps }) {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
+function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -233,13 +234,14 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
         </form>
         }
         <div className="entry-auth-switch">{isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isSignup ? "login" : "signup")}>{isSignup ? "Log in" : "Create an account"}</button></div>
+        <button className="entry-guest-link" type="button" onClick={onGuest}>Continue without an account</button>
       </section>
     </main>
     <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span><CircleHelp size={12}/> BriefReady</span></footer>
   </div>;
 }
 
-export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup }) {
-  if (page === "landing") return <LandingPage navigate={navigate}/>;
-  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup}/>;
+export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup, onGuest }) {
+  if (page === "landing") return <LandingPage navigate={navigate} onGuest={onGuest}/>;
+  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup} onGuest={onGuest}/>;
 }
