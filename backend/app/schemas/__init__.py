@@ -1,5 +1,22 @@
 """Pydantic schema definitions."""
 
+from app.schemas.ai import (
+    AIErrorCode,
+    AIErrorDetail,
+    AIErrorResponse,
+    AnalyzeRequirementsRequest,
+    AnalyzeRequirementsResponse,
+    ApplyClarificationsRequest,
+    ApplyClarificationsResponse,
+    ClarificationAnswer,
+    ClarificationQuestion,
+    ClarificationStatus,
+    GenerateBriefRequest,
+    GenerateBriefResponse,
+    GenerateClarificationsRequest,
+    GenerateClarificationsResponse,
+    ProviderUsed,
+)
 from app.schemas.projects import (
     BriefInput,
     ChecklistItem,
@@ -13,13 +30,28 @@ from app.schemas.projects import (
 )
 
 __all__ = [
+    "AIErrorCode",
+    "AIErrorDetail",
+    "AIErrorResponse",
+    "AnalyzeRequirementsRequest",
+    "AnalyzeRequirementsResponse",
+    "ApplyClarificationsRequest",
+    "ApplyClarificationsResponse",
     "BriefInput",
     "ChecklistItem",
+    "ClarificationAnswer",
+    "ClarificationQuestion",
+    "ClarificationStatus",
     "Finding",
     "FindingsInput",
+    "GenerateBriefRequest",
+    "GenerateBriefResponse",
+    "GenerateClarificationsRequest",
+    "GenerateClarificationsResponse",
     "Project",
     "ProjectDetail",
     "ProjectInput",
     "ProjectSummary",
+    "ProviderUsed",
     "Requirement",
 ]

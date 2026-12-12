@@ -11,8 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, validate_supabase_config
 from app.llm.engine import LLMEngine, build_llm_engine
+from app.routers.ai import router as ai_router
 from app.routers.health import router as health_router
 from app.routers.projects import router as projects_router
+from app.services.ai import AIWorkflowServiceProtocol
 
 
 def create_app(
@@ -20,6 +22,7 @@ def create_app(
     settings: Settings | None = None,
     supabase_transport: httpx.AsyncBaseTransport | None = None,
     llm_engine: LLMEngine | None = None,
+    ai_service: AIWorkflowServiceProtocol | None = None,
 ) -> FastAPI:
     """Build and configure the FastAPI application instance."""
     resolved_settings = settings or Settings.from_env()
@@ -53,6 +56,8 @@ def create_app(
     application = FastAPI(title="BriefReady Project API", lifespan=lifespan)
     application.state.settings = resolved_settings
     application.state.llm_engine = resolved_engine
+    if ai_service is not None:
+        application.state.ai_service = ai_service
 
     if resolved_settings.frontend_origins:
         application.add_middleware(
@@ -64,6 +69,7 @@ def create_app(
 
     application.include_router(health_router)
     application.include_router(projects_router)
+    application.include_router(ai_router)
     return application
 
 

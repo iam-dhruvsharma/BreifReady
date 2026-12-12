@@ -9,6 +9,7 @@ import httpx
 
 from app.config import Settings
 from app.llm.engine import EngineStatus, LLMEngine
+from app.services.ai import AIWorkflowServiceProtocol
 from main import create_app
 
 
@@ -50,6 +51,7 @@ def build_test_app(
     *,
     settings: Settings | None = None,
     llm_engine: LLMEngine | None = None,
+    ai_service: AIWorkflowServiceProtocol | None = None,
 ):
     """Build a FastAPI test app backed by an httpx.MockTransport."""
     transport = httpx.MockTransport(handler)
@@ -57,4 +59,5 @@ def build_test_app(
         settings=settings or make_settings(),
         supabase_transport=transport,
         llm_engine=llm_engine,
+        ai_service=ai_service,
     )
