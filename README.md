@@ -2,6 +2,8 @@
 
 [Open BriefReady in production](https://project-wlp4e.vercel.app/).
 
+The production frontend's `VITE_API_URL` points to the [BriefReady API on Render](https://briefready-backend-79s2.onrender.com).
+
 ## Run the FastAPI backend locally
 
 From the repository root in PowerShell:
@@ -58,3 +60,4 @@ Production signup was tested with a fresh account. The Brevo confirmation email 
 - Verified all four saved findings: human approval and timestamped activity logging (confirmed), who receives the result (unclear), and who can approve requests (missing).
 - Verified the saved brief text matched the preview and **Require human approval before action** stayed checked in the checklist.
 - Reopened `Preview Test - Workshop Registration` from **My Briefs** after the same production refresh. The brief text matched exactly what was saved on the preview deployment.
+- Created `Production Test - New Render Backend` on the live site and saved a manually written brief. After refreshing, reopened it from **My Briefs** and verified that both the original request and saved brief matched exactly.
