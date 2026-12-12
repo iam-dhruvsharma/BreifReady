@@ -39,6 +39,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .notification-button i{position:absolute;right:7px;top:6px;width:5px;height:5px;border-radius:50%;background:#10b981}
 .top-avatar{width:29px;height:29px;font-size:10px}.mobile-menu,.mobile-close,.mobile-scrim{display:none}
 .content-wrap{max-width:1440px;margin:0 auto;padding:42px 42px 22px}
+.guest-banner{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:20px 42px 0;padding:12px 15px;border:1px solid rgba(16,185,129,.2);border-radius:11px;background:linear-gradient(100deg,rgba(16,185,129,.08),rgba(255,255,255,.018));color:#b8c8bd}
+.guest-banner-copy{display:grid;gap:3px;min-width:0}.guest-banner-copy strong{font-size:11px;color:#e0ebe3;font-weight:600}.guest-banner-copy span{font-size:9px;line-height:1.5;color:#8e9b92}.guest-banner button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;border:1px solid rgba(76,215,158,.34);border-radius:7px;background:rgba(16,185,129,.12);color:#8ce3bb;padding:8px 11px;font-size:9px}.guest-banner button:hover{background:rgba(16,185,129,.2);color:#dff8e9}
 .hero-panel{min-height:365px;border:1px solid rgba(255,255,255,.11);border-radius:22px;background:linear-gradient(112deg,rgba(255,255,255,.045),rgba(255,255,255,.012) 58%,rgba(16,185,129,.055));display:grid;grid-template-columns:1.08fr .92fr;overflow:hidden;position:relative}
 .spotlight:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(500px circle at var(--mouse-x,50%) var(--mouse-y,50%),rgba(16,185,129,.11),transparent 42%);transition:opacity .35s}
 .spotlight:hover:before{opacity:1}
@@ -405,6 +407,8 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 }
 @keyframes toast-enter{from{opacity:0;transform:translate(-50%,8px) scale(.98)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 @media(prefers-reduced-motion:reduce){.toast{animation:none}}
+
+@media(max-width:760px){.guest-banner{margin:14px 17px 0;padding:11px 12px;align-items:flex-start}.guest-banner-copy span{font-size:8px}.guest-banner button{padding:7px 9px;font-size:8px}}
 
 /* Workspace-level interaction and typography refinements */
 :root{--secondary:#a1a1aa}

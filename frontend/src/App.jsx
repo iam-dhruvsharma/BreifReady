@@ -154,7 +154,7 @@ function App() {
     if (error) throw error;
     setPage("landing");
   }} />;
-  if (guestMode) return <Workspace key="guest" user={guestUser} isGuest onSignOut={async () => { setGuestMode(false); setPage("landing"); }} />;
+  if (guestMode) return <Workspace key="guest" user={guestUser} isGuest onBecomeMember={() => { setGuestMode(false); setPage("signup"); }} onSignOut={async () => { setGuestMode(false); setPage("landing"); }} />;
   return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} onRequestPasswordReset={requestPasswordReset} onUpdatePassword={updatePassword} onGuest={() => { setGuestMode(true); setPage("dashboard"); }} />;
 }
 
@@ -180,7 +180,7 @@ function readSavedSettings(storageKey, user) {
   }
 }
 
-function Workspace({ user, isGuest, onSignOut }) {
+function Workspace({ user, isGuest, onBecomeMember, onSignOut }) {
   const [page, setPage] = useState("dashboard");
   const [projects, setProjects] = useState([]);
   const [projectsError, setProjectsError] = useState("");
@@ -562,6 +562,11 @@ function Workspace({ user, isGuest, onSignOut }) {
             <button className="signout-button" type="button" onClick={signOut}><LogOut size={16} aria-hidden="true"/><span>Sign Out</span></button>
           </div>
         </header>
+
+        {isGuest && <div className="guest-banner" role="status">
+          <div className="guest-banner-copy"><strong>Exploring as a guest</strong><span>Use the full workflow now. Create an account when you want to save briefs and client answers.</span></div>
+          <button type="button" onClick={onBecomeMember}>Create account <ArrowRight size={14}/></button>
+        </div>}
 
         <div className="content-wrap">
           {projectsError && <p role="alert">{projectsError}</p>}
