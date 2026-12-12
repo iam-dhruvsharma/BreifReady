@@ -45,8 +45,16 @@ Supabase Auth sends production signup confirmation emails through Brevo. To conf
 
 Production signup was tested with a fresh account. The Brevo confirmation email arrived, and its link confirmed the account and opened the live BriefReady site.
 
+## Frontend workspace
+
+- Browse and search saved projects in the **My Briefs** card view.
+- Use workspace and profile menus to reach account settings, the Help Center, or sign out.
+- Open recent projects from the notification panel and mark activity as read.
+- Set your display name, workspace name, activity visibility, compact spacing, and reduced motion. These preferences are saved per account in the current browser.
+
 ## Production refresh test
 
 - Signed in, refreshed the production site, and reopened `TaskForge Demo` from **My Briefs**.
 - Verified all four saved findings: human approval and timestamped activity logging (confirmed), who receives the result (unclear), and who can approve requests (missing).
 - Verified the saved brief text matched the preview and **Require human approval before action** stayed checked in the checklist.
+- Reopened `Preview Test - Workshop Registration` from **My Briefs** after the same production refresh. The brief text matched exactly what was saved on the preview deployment.
