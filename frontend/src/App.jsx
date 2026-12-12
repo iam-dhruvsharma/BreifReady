@@ -714,7 +714,66 @@ function Projects({ projects, onCreate, onOpen }) {
   </>;
 }
 
-const exampleRequest = "Hey! We're thinking about refreshing our online shop sometime in the next couple of months. It feels a bit dated and customers have mentioned it's hard to use on their phones. We sell handmade skincare, maybe around 40 products to start, and we'd love the site to feel more natural and less clinical. We aren't sure what the budget should be yet. Could you also take a look at subscriptions? We currently handle those manually, and ideally we'd like to launch before our summer campaign if that's realistic.";
+const briefExamples = [
+  {
+    label: "Try a Vague Example",
+    name: "Business Website Development",
+    client: "Rahul Mehta",
+    request: "Hi, I need a website for my business. I want it to look modern and professional, something that attracts customers. It should have information about my business and the services we provide. Maybe include some contact options too. I need it done soon, preferably within a few weeks. Let me know what you can do and how much it would cost.",
+  },
+  {
+    label: "Try a Detailed Example",
+    name: "UrbanNest Real Estate Website",
+    client: "Ananya Kapoor",
+    request: `Hello, I am looking to develop a professional website for my real estate agency, UrbanNest Properties. The main purpose of the website is to showcase our available residential and commercial properties and help potential buyers and tenants contact our team.
+Here are the project requirements:
+
+**1. Website Structure**
+- Home page with a banner, featured properties and an introduction to our agency.
+- About Us page describing our company and team.
+- Property Listings page displaying available properties.
+- Individual Property Details pages with images, descriptions, pricing and location.
+- Contact Us page with a contact form, phone number, email and office address.
+
+**2. Functional Requirements**
+- Users should be able to search properties by location, property type and price range.
+- Each property should have an image gallery.
+- Users should be able to submit enquiries through a contact form.
+- The website should be responsive and work properly on mobile, tablet and desktop.
+- Our team should be able to add, edit and remove property listings through an admin panel.
+
+**3. Design Preferences**
+I prefer a clean, modern and minimal design. The primary colours should be navy blue, white and light grey. The website should look professional and easy to navigate. I will share our logo and a few reference websites before the design stage.
+
+**4. Deliverables**
+- Complete responsive website.
+- Home, About Us, Property Listings, Property Details and Contact pages.
+- Property search and filtering functionality.
+- Admin panel for property management.
+- Contact enquiry form.
+- Basic on-page SEO setup.
+- Testing across major browsers and mobile devices.
+- Final source code and deployment to our hosting account.
+
+**5. Timeline**
+The project should begin on 5 January 2027.
+- First design draft: 12 January 2027.
+- Functional website prototype: 25 January 2027.
+- Testing and revisions: 26–30 January 2027.
+- Final delivery: 5 February 2027.
+
+**6. Budget and Payment**
+The total project budget is ₹45,000.
+- 30% advance payment before work begins.
+- 40% after approval of the functional prototype.
+- 30% after final delivery and handover.
+
+**7. Additional Information**
+I will provide the company logo, property photographs, property descriptions and hosting credentials. The website should be developed using a technology stack that is suitable for future expansion. Please suggest the technology stack before development begins.
+
+Please share the project plan and let me know if any additional information is required before we proceed.`,
+  },
+];
 
 function RequestPage({ request, setRequest, name, setName, client, setClient, onAnalyze, onBack, busy }) {
   const [exampleExpanded, setExampleExpanded] = useState(false);
@@ -741,10 +800,18 @@ function RequestPage({ request, setRequest, name, setName, client, setClient, on
         <div className="editor-footer" id="request-count"><span>{characters.toLocaleString()} characters</span><span>{request.trim().split(/\s+/).filter(Boolean).length} words</span></div>
         <p className="request-help" id="request-help">Don't worry about organising the message. BriefReady will identify the important details for you.</p>
         <div className="example-input">
-          <button type="button" className="example-toggle" aria-expanded={exampleExpanded} onClick={() => { setRequest(exampleRequest); setExampleExpanded(expanded => !expanded); }}>
+          <button type="button" className="example-toggle" aria-expanded={exampleExpanded} onClick={() => setExampleExpanded(expanded => !expanded)}>
             <ChevronDown size={15} className={exampleExpanded ? "example-chevron is-expanded" : "example-chevron"}/> Try an example
           </button>
-          {exampleExpanded && <p className="example-preview">A slightly vague request about refreshing an online shop, mobile usability, subscriptions and a hoped-for launch date.</p>}
+          {exampleExpanded && <div className="brief-page-actions">
+            {briefExamples.map((example) => (
+              <Button key={example.label} type="button" variant="outline" onClick={() => {
+                setName(example.name);
+                setClient(example.client);
+                setRequest(example.request);
+              }}>{example.label}</Button>
+            ))}
+          </div>}
         </div>
         <div className="brief-submit-row">
           <span className="submit-hint"><ShieldCheck size={14}/> Your original message stays attached to this brief.</span>
