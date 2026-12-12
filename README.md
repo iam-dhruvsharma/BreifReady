@@ -64,7 +64,7 @@ Supabase Auth sends production signup confirmation emails through Brevo. To conf
 1. Verify a sender in Brevo and generate an SMTP key under **Settings → SMTP & API → SMTP**.
 2. In Supabase, open **Authentication → Emails → SMTP Settings** and enable Custom SMTP. Use `smtp-relay.brevo.com` on port `587`. Set the sender name to `BriefReady` and the sender email to the address verified in Brevo. Use the Brevo SMTP Login as the username and paste the SMTP key into the password field. Store the key in Supabase and keep it out of Git.
 3. Keep email confirmation enabled and set the Supabase Auth **Site URL** to `https://project-wlp4e.vercel.app` for production.
-4. To enable cross-device verification, edit the Supabase **Confirm signup** email template to include `{{ .Token }}` as the six-digit verification code. The signup screen accepts that code on the device where the account was created, while the existing confirmation link remains available as a fallback.
+4. To enable cross-device verification, edit the Supabase **Confirm signup** email template to include `{{ .Token }}` as the verification code. Supabase may send a six- or eight-digit token; the signup screen accepts either length on the device where the account was created, while the existing confirmation link remains available as a fallback.
 
 Production signup was tested with a fresh account. The Brevo confirmation email arrived, and its link confirmed the account and opened the live BriefReady site.
 

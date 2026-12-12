@@ -180,8 +180,8 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
     event.preventDefault();
     setError("");
     const token = verificationCode.trim();
-    if (!/^\d{6}$/.test(token)) {
-      setError("Enter the 6-digit code from your email.");
+    if (!/^\d{6,8}$/.test(token)) {
+      setError("Enter the 6–8 digit code from your email.");
       return;
     }
     setBusy(true);
@@ -214,8 +214,8 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
           <p>{isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
         </div>
         {verificationPending ? <form className="entry-auth-form" onSubmit={verifyCode}>
-          <p className="entry-auth-code-copy">We sent a 6-digit code to <strong>{email}</strong>. You can open the email on your phone and enter the code here.</p>
-          <label>Verification code<input type="text" inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter 6-digit code" maxLength={6} required/></label>
+          <p className="entry-auth-code-copy">We sent a verification code to <strong>{email}</strong>. You can open the email on your phone and enter the code here.</p>
+          <label>Verification code<input type="text" inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 8))} placeholder="Enter verification code" maxLength={8} required/></label>
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
           <p className="entry-auth-help">You can also use the confirmation link in the email if you prefer.</p>
           <EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : "Verify email"}</EntryButton>
