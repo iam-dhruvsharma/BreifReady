@@ -151,7 +151,44 @@ function isValidEmail(value) {
   return recognizedEmailDomains.has(normalizedDomain) && !commonEmailTypos.has(normalizedDomain);
 }
 
-function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
+function ResetPasswordPage({ navigate, onUpdatePassword }) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    if (password.length < 6) {
+      setError("Your password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Your passwords don’t match yet.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onUpdatePassword(password);
+    } catch (failure) {
+      setError(failure?.message || "We couldn’t update your password. Please request a new link.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="entry-page entry-auth-page">
+    <div className="entry-atmosphere" aria-hidden="true"><i/><i/><span/></div>
+    <header className="entry-auth-nav"><EntryBrand onClick={() => navigate("landing")}/><button className="entry-back-home" type="button" onClick={() => navigate("landing")}><ArrowUpRight size={14}/> Back to home</button></header>
+    <main className="entry-auth-layout">
+      <section className="entry-auth-aside"><span className="entry-eyebrow"><span className="entry-live-dot"/> YOUR NEXT PROJECT STARTS HERE</span><h1>Set a new<br/><em>password.</em></h1><p>Choose a new password and get back to your workspace.</p></section>
+      <section className="entry-auth-card" aria-labelledby="entry-reset-title"><div className="entry-auth-card-heading"><span className="entry-kicker">WELCOME BACK</span><h2 id="entry-reset-title">Reset your password</h2><p>Use at least six characters.</p></div><form className="entry-auth-form" onSubmit={submit}><PasswordField label="New password" name="new-password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Create a new password" required minLength={6}/><PasswordField label="Confirm password" name="confirm-new-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/>{error && <p className="entry-auth-error" role="alert">{error}</p>}<EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : "Save new password"}</EntryButton></form></section>
+    </main>
+  </div>;
+}
+
+function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPasswordReset, onGuest }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -162,6 +199,24 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
   const [verificationPending, setVerificationPending] = useState(false);
   const [verificationCode, setVerificationCode] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const requestReset = async () => {
+    setError("");
+    const normalizedEmail = email.trim();
+    if (!isValidEmail(normalizedEmail)) {
+      setError("Enter the email address used for your workspace.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onRequestPasswordReset(normalizedEmail);
+      setNotice("If an account uses this email, we’ll send a password reset link.");
+    } catch (failure) {
+      setError(failure?.message || "We couldn’t send a reset link. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (event) => {
     event.preventDefault();
@@ -247,6 +302,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
           <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setNotice(""); }} placeholder="Please enter a valid email" required/></label>
           <PasswordField key={mode} label="Password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/>
+          {!isSignup && <button className="entry-forgot-link" type="button" onClick={requestReset} disabled={busy}>Forgot password?</button>}
           {isSignup && <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/>}
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
@@ -260,7 +316,8 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
   </div>;
 }
 
-export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup, onGuest }) {
+export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup, onRequestPasswordReset, onUpdatePassword, onGuest }) {
   if (page === "landing") return <LandingPage navigate={navigate} onGuest={onGuest}/>;
-  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup} onGuest={onGuest}/>;
+  if (page === "reset-password") return <ResetPasswordPage navigate={navigate} onUpdatePassword={onUpdatePassword}/>;
+  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup} onRequestPasswordReset={onRequestPasswordReset} onGuest={onGuest}/>;
 }

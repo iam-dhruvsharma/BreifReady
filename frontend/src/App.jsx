@@ -107,7 +107,10 @@ function App() {
 
   useEffect(() => {
     if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") setPage("reset-password");
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -130,13 +133,29 @@ function App() {
     if (error) throw error;
   }
 
+  async function requestPasswordReset(email) {
+    if (!supabase) throw new Error("Configure the Supabase URL and publishable key before signing in.");
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/?reset-password=1`
+    });
+    if (error) throw error;
+  }
+
+  async function updatePassword(password) {
+    if (!supabase) throw new Error("Configure the Supabase URL and publishable key before signing in.");
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    setPage("login");
+  }
+
+  if (page === "reset-password") return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} onRequestPasswordReset={requestPasswordReset} onUpdatePassword={updatePassword} onGuest={() => { setGuestMode(true); setPage("dashboard"); }} />;
   if (session) return <Workspace key={session.user.id} user={session.user} isGuest={false} onSignOut={async () => {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) throw error;
     setPage("landing");
   }} />;
   if (guestMode) return <Workspace key="guest" user={guestUser} isGuest onSignOut={async () => { setGuestMode(false); setPage("landing"); }} />;
-  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} onGuest={() => { setGuestMode(true); setPage("dashboard"); }} />;
+  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} onRequestPasswordReset={requestPasswordReset} onUpdatePassword={updatePassword} onGuest={() => { setGuestMode(true); setPage("dashboard"); }} />;
 }
 
 function readSavedSettings(storageKey, user) {
