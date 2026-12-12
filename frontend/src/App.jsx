@@ -5,7 +5,7 @@ import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
   FileCheck2, FileText, FolderKanban, LayoutDashboard,
-  LoaderCircle, Menu, MessageCircle, MoreHorizontal, Plus, Search, Settings, ShieldCheck,
+  LoaderCircle, LogOut, Menu, MessageCircle, MoreHorizontal, Plus, Search, Settings, ShieldCheck,
   Sparkles, X, Zap
 } from "lucide-react";
 
@@ -510,7 +510,7 @@ function Workspace({ user, onSignOut }) {
               </div>}
             </div>
             <button className="top-avatar" type="button" onClick={() => navigate("settings")} aria-label="Open account settings">{profileInitial}</button>
-            <button className="signout-button" type="button" onClick={signOut}>Sign Out</button>
+            <button className="signout-button" type="button" onClick={signOut}><LogOut size={16} aria-hidden="true"/><span>Sign Out</span></button>
           </div>
         </header>
 
