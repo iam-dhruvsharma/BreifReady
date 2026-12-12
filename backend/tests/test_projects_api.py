@@ -282,3 +282,112 @@ def test_upstream_auth_timeout_and_cors_handling() -> None:
     with TestClient(app_502) as client:
         res_502 = client.get("/projects", headers=AUTH_HEADERS)
     assert res_502.status_code == 502
+
+
+def test_empty_or_unexpected_success_bodies_return_controlled_502() -> None:
+    app_empty_create = build_test_app(lambda _req: httpx.Response(201, json=[]))
+    with TestClient(app_empty_create) as client:
+        res_create = client.post(
+            "/projects",
+            headers=AUTH_HEADERS,
+            json={"title": "Test", "original_request": "Need a booking page."},
+        )
+    assert res_create.status_code == 502
+    assert res_create.json()["detail"] == "The database returned an unexpected response"
+
+    app_empty_brief = build_test_app(lambda _req: httpx.Response(200, json=[]))
+    with TestClient(app_empty_brief) as client:
+        res_brief = client.put(
+            f"/projects/{PROJECT_ID}/brief",
+            headers=AUTH_HEADERS,
+            json={"body": "Brief", "checklist": []},
+        )
+    assert res_brief.status_code == 502
+    assert res_brief.json()["detail"] == "The database returned an unexpected response"
+
+    app_blank_200 = build_test_app(lambda _req: httpx.Response(200, content=b""))
+    with TestClient(app_blank_200) as client:
+        res_list_blank = client.get("/projects", headers=AUTH_HEADERS)
+        res_read_blank = client.get(f"/projects/{PROJECT_ID}", headers=AUTH_HEADERS)
+    assert res_list_blank.status_code == 502
+    assert res_read_blank.status_code == 502
+
+    app_non_list = build_test_app(lambda _req: httpx.Response(200, json={"unexpected": "object"}))
+    with TestClient(app_non_list) as client:
+        res_non_list = client.get("/projects", headers=AUTH_HEADERS)
+    assert res_non_list.status_code == 502
+
+
+def test_invalid_json_on_2xx_response_returns_controlled_502() -> None:
+    app_html = build_test_app(lambda _req: httpx.Response(200, content=b"<html>not json</html>"))
+    with TestClient(app_html) as client:
+        res_list = client.get("/projects", headers=AUTH_HEADERS)
+        res_brief = client.put(
+            f"/projects/{PROJECT_ID}/brief",
+            headers=AUTH_HEADERS,
+            json={"body": "Brief", "checklist": []},
+        )
+    assert res_list.status_code == 502
+    assert res_list.json()["detail"] == "The database returned an invalid response"
+    assert res_brief.status_code == 502
+    assert res_brief.json()["detail"] == "The database returned an invalid response"
+
+    app_bad_create = build_test_app(lambda _req: httpx.Response(201, content=b"{truncated"))
+    with TestClient(app_bad_create) as client:
+        res_create = client.post(
+            "/projects",
+            headers=AUTH_HEADERS,
+            json={"title": "Test", "original_request": "Need a booking page."},
+        )
+    assert res_create.status_code == 502
+
+
+def test_save_brief_missing_or_unowned_project_maps_to_404() -> None:
+    brief_payload = {"body": "Draft brief", "checklist": []}
+
+    app_rls_403 = build_test_app(
+        lambda _req: httpx.Response(
+            403,
+            json={"code": "42501", "message": "new row violates row-level security policy"},
+        )
+    )
+    with TestClient(app_rls_403) as client:
+        res_403 = client.put(f"/projects/{PROJECT_ID}/brief", headers=AUTH_HEADERS, json=brief_payload)
+    assert res_403.status_code == 404
+    assert res_403.json()["detail"] == "Project not found"
+
+    app_fk_409 = build_test_app(
+        lambda _req: httpx.Response(
+            409,
+            json={"code": "23503", "message": "insert or update on table project_briefs violates foreign key"},
+        )
+    )
+    with TestClient(app_fk_409) as client:
+        res_409 = client.put(f"/projects/{PROJECT_ID}/brief", headers=AUTH_HEADERS, json=brief_payload)
+    assert res_409.status_code == 404
+    assert res_409.json()["detail"] == "Project not found"
+
+
+def test_supabase_error_mapping_and_sanitization() -> None:
+    cases: list[tuple[int, dict[str, object], int, str]] = [
+        (400, {"code": "23514", "message": "check constraint internal_secret"}, 422, "database validation"),
+        (400, {"code": "23505", "message": "duplicate key internal_table"}, 409, "conflicts"),
+        (400, {"code": "PGRST100", "message": "raw parse error internal_col"}, 400, "rejected the request"),
+        (403, {"message": "permission denied internal_schema"}, 403, "do not have access"),
+        (404, {"message": "missing table public.projects"}, 404, "not found"),
+        (409, {"code": "23505", "message": "unique_idx_secret"}, 409, "conflicts"),
+        (422, {"message": "unprocessable internal detail"}, 422, "rejected the request payload"),
+        (429, {"message": "rate limit bucket_key"}, 429, "Too many database requests"),
+        (503, {"message": "postgres primary down"}, 502, "could not complete"),
+    ]
+
+    for upstream_status, upstream_body, expected_status, expected_phrase in cases:
+        app = build_test_app(
+            lambda _req, st=upstream_status, body=upstream_body: httpx.Response(st, json=body)
+        )
+        with TestClient(app) as client:
+            response = client.get("/projects", headers=AUTH_HEADERS)
+        assert response.status_code == expected_status
+        detail = response.json()["detail"]
+        assert expected_phrase in detail
+        assert str(upstream_body["message"]) not in detail

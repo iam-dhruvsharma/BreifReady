@@ -21,17 +21,33 @@ from app.services.supabase import supabase_request
 router = APIRouter(tags=["projects"])
 
 
+def _require_rows(rows: Any) -> list[dict[str, Any]]:
+    """Validate that PostgREST returned a JSON list of row objects."""
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise HTTPException(502, "The database returned an unexpected response")
+    return rows
+
+
+def _require_first_row(rows: Any) -> dict[str, Any]:
+    """Validate that PostgREST returned at least one row object."""
+    validated = _require_rows(rows)
+    if not validated:
+        raise HTTPException(502, "The database returned an unexpected response")
+    return validated[0]
+
+
 @router.get("/projects", response_model=list[ProjectSummary])
 async def list_projects(request: Request, token: Token, offset: int = 0) -> Any:
     if offset < 0:
         raise HTTPException(422, "Offset cannot be negative")
-    return await supabase_request(
+    rows = await supabase_request(
         request,
         token,
         "GET",
         "projects",
         params={"select": "id,title,created_at", "order": "created_at.desc,id.desc", "limit": 50, "offset": offset},
     )
+    return _require_rows(rows)
 
 
 @router.post("/projects", response_model=Project, status_code=201)
@@ -45,21 +61,23 @@ async def create_project(request: Request, token: Token, project: ProjectInput) 
         payload=project.model_dump(),
         prefer="return=representation",
     )
-    return rows[0]
+    return _require_first_row(rows)
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetail)
 async def read_project(request: Request, token: Token, project_id: UUID) -> Any:
-    rows = await supabase_request(
-        request,
-        token,
-        "GET",
-        "projects",
-        params={
-            "id": f"eq.{project_id}",
-            "select": "id,title,original_request,created_at,requirements(id,sort_order,description,status,source_quote),project_briefs(body,checklist)",
-            "requirements.order": "sort_order.asc",
-        },
+    rows = _require_rows(
+        await supabase_request(
+            request,
+            token,
+            "GET",
+            "projects",
+            params={
+                "id": f"eq.{project_id}",
+                "select": "id,title,original_request,created_at,requirements(id,sort_order,description,status,source_quote),project_briefs(body,checklist)",
+                "requirements.order": "sort_order.asc",
+            },
+        )
     )
     if not rows:
         raise HTTPException(404, "Project not found")
@@ -76,6 +94,7 @@ async def replace_requirements(
         "POST",
         "rpc/replace_project_requirements",
         payload={"p_project_id": str(project_id), "p_items": findings.model_dump()["items"]},
+        expect_json=False,
     )
     return Response(status_code=204)
 
@@ -93,4 +112,4 @@ async def save_brief(
         payload={"project_id": str(project_id), **brief.model_dump()},
         prefer="resolution=merge-duplicates,return=representation",
     )
-    return rows[0]
+    return _require_first_row(rows)
