@@ -12,9 +12,9 @@ From this directory, run `npm ci`, copy `.env.example` to `.env.local`, and set 
 
 ## Persistence
 
-FastAPI saves the project name, original request, evidence-backed findings, brief text, and checklist. Reopen saved records from My Briefs. The original request is fixed on an existing record. Submitting revised wording creates a new project.
+After sign-in, FastAPI saves the project title and original request, evidence-backed findings, editable brief HTML, checklist, clarification questions, and client answers in Supabase. Reopen saved records from My Briefs after refreshing or signing in on another device. The original request is fixed on an existing record; submitting revised wording creates a new project.
 
-Client names, generated brief metadata, clarification questions, and client answers are session-only because the current database contract has no fields for them. The client interview is a preview.
+The frontend uses Supabase Auth for the session and sends that access token to the Render API. No password or project data is stored in localStorage for signed-in workspaces.
 
 ## Optional analysis endpoint
 

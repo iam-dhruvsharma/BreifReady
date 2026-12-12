@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from app.dependencies import Token
 from app.schemas.projects import (
     BriefInput,
+    ClarificationsInput,
     FindingsInput,
     Project,
     ProjectDetail,
@@ -64,6 +65,20 @@ async def create_project(request: Request, token: Token, project: ProjectInput) 
     return _require_first_row(rows)
 
 
+@router.delete("/projects/{project_id}", status_code=204, response_class=Response)
+async def delete_project(request: Request, token: Token, project_id: UUID) -> Response:
+    """Delete an authenticated user's project and its dependent records."""
+    await supabase_request(
+        request,
+        token,
+        "DELETE",
+        "projects",
+        params={"id": f"eq.{project_id}"},
+        expect_json=False,
+    )
+    return Response(status_code=204)
+
+
 @router.get("/projects/{project_id}", response_model=ProjectDetail)
 async def read_project(request: Request, token: Token, project_id: UUID) -> Any:
     rows = _require_rows(
@@ -74,7 +89,7 @@ async def read_project(request: Request, token: Token, project_id: UUID) -> Any:
             "projects",
             params={
                 "id": f"eq.{project_id}",
-                "select": "id,title,original_request,created_at,requirements(id,sort_order,description,status,source_quote),project_briefs(body,checklist)",
+                "select": "id,title,original_request,created_at,requirements(id,sort_order,description,status,source_quote),project_briefs(body,checklist),project_clarifications(questions)",
                 "requirements.order": "sort_order.asc",
             },
         )
@@ -82,6 +97,23 @@ async def read_project(request: Request, token: Token, project_id: UUID) -> Any:
     if not rows:
         raise HTTPException(404, "Project not found")
     return rows[0]
+
+
+@router.put("/projects/{project_id}/clarifications", response_model=ClarificationsInput)
+async def save_clarifications(
+    request: Request, token: Token, project_id: UUID, clarifications: ClarificationsInput
+) -> Any:
+    """Upsert the editable clarification questions and client responses for a project."""
+    rows = await supabase_request(
+        request,
+        token,
+        "POST",
+        "project_clarifications",
+        params={"on_conflict": "project_id", "select": "questions"},
+        payload={"project_id": str(project_id), **clarifications.model_dump()},
+        prefer="resolution=merge-duplicates,return=representation",
+    )
+    return _require_first_row(rows)
 
 
 @router.put("/projects/{project_id}/requirements", status_code=204, response_class=Response)

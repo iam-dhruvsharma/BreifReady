@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EntryExperience from "./EntryExperience.jsx";
 import { AuroraBackground } from "./components/ui/aurora-background.jsx";
+import { isSupabaseConfigured, supabase } from "./lib/supabase.js";
+import {
+  analyzeProject,
+  createProject as createRemoteProject,
+  deleteProject as deleteRemoteProject,
+  listProjects,
+  readProject,
+  saveBrief as saveRemoteBrief,
+  saveClarifications,
+} from "./projectApi.js";
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
@@ -14,6 +24,66 @@ const SETTINGS_STORAGE_KEY = "briefready-settings";
 const ANALYSIS_API_URL = import.meta.env.VITE_ANALYSIS_API_URL;
 const ANALYSIS_STATUSES = ["Confirmed", "Unclear", "Missing"];
 const BRIEF_FORMAT_OPTIONS = ["Detailed", "Executive summary"];
+
+const EMPTY_BRIEF_DATA = {
+  description: "", objectives: [], scope: [], deliverables: [], timeline: "", budget: "",
+  resources: [], constraints: [], targetAudience: "", platform: "", technicalRequirements: [],
+};
+
+function toUiFinding(item, index) {
+  const status = String(item.status || "missing").toLowerCase();
+  return {
+    id: item.id ?? `finding-${index}`,
+    title: item.description || "Requirement",
+    detail: item.description || "No additional detail was returned.",
+    status: status.charAt(0).toUpperCase() + status.slice(1),
+    evidence: item.source_quote || "",
+  };
+}
+
+function toUiQuestion(item, index) {
+  return {
+    id: item.id || `analysis-question-${index}`,
+    sourceFindingId: item.target || "",
+    source: "analysis",
+    text: item.question || "Please clarify this requirement.",
+    sourceFindingTitle: item.target || "",
+    category: getQuestionCategory({ title: item.target || item.question, detail: item.question || "" }),
+    rationale: item.target || "Generated from the project analysis.",
+    answer: "",
+    responseStatus: "Pending",
+    sent: false,
+  };
+}
+
+function backendProjectToUi(project) {
+  const requirements = Array.isArray(project.requirements) ? project.requirements : [];
+  const savedBrief = project.project_briefs || null;
+  const savedClarifications = project.project_clarifications?.questions;
+  return {
+    id: project.id,
+    remote: true,
+    name: project.title,
+    client: "Client not specified",
+    status: "Draft",
+    updated: "Recently",
+    createdAt: project.created_at,
+    updatedAt: project.created_at,
+    progress: 0,
+    category: "Saved brief",
+    request: project.original_request,
+    analysis: requirements.map(toUiFinding),
+    briefData: null,
+    initialDraft: savedBrief?.body ? { html: savedBrief.body, createdAt: project.created_at } : null,
+    finalDraft: savedBrief?.body ? { html: savedBrief.body, createdAt: project.created_at } : null,
+    deliverables: Array.isArray(savedBrief?.checklist)
+      ? savedBrief.checklist.map((item, index) => ({ id: `saved-${index}`, title: item.text || "", completed: Boolean(item.checked), source: "custom" }))
+      : [],
+    questions: Array.isArray(savedClarifications) ? savedClarifications : [],
+    analysisStatus: requirements.length ? "complete" : "pending",
+    briefStatus: savedBrief ? "Ready for Review" : "Draft",
+  };
+}
 
 function parseAnalysisResponse(payload) {
   if (!payload || !Array.isArray(payload.findings)) {
@@ -553,6 +623,9 @@ function App() {
   const [page, setPage] = useState("landing");
   const [projects, setProjects] = useState(readSavedProjects);
   const [settings, setSettings] = useState(readSavedSettings);
+  const [session, setSession] = useState(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [authNotice, setAuthNotice] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState([]);
@@ -572,12 +645,49 @@ function App() {
   const [filter, setFilter] = useState("All");
 
   useEffect(() => {
+    if (!supabase) return undefined;
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      setSession(data.session || null);
+      setAuthReady(true);
+      if (data.session) setPage("dashboard");
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!mounted) return;
+      setSession(nextSession || null);
+      setAuthReady(true);
+      if (nextSession) setPage((current) => ["landing", "login", "signup"].includes(current) ? "dashboard" : current);
+      else setPage("landing");
+    });
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    listProjects()
+      .then(async (summaries) => Promise.all((summaries || []).map((summary) => readProject(summary.id))))
+      .then((records) => {
+        if (!cancelled) setProjects(records.map(backendProjectToUi));
+      })
+      .catch((error) => {
+        if (!cancelled) notify(error.message || "Saved briefs could not be loaded.");
+      });
+    return () => { cancelled = true; };
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    if (session) return;
     try {
       window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
     } catch {
       notify("This browser could not save your briefs locally.");
     }
-  }, [projects]);
+  }, [projects, session]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -683,9 +793,15 @@ function App() {
     notify("Project renamed and saved.");
   };
 
-  const deleteProject = (project) => {
+  const deleteProject = async (project) => {
     const confirmed = window.confirm(`Delete "${project.name}"? This will permanently remove this brief from this device.`);
     if (!confirmed) return;
+    try {
+      if (project.remote) await deleteRemoteProject(project.id);
+    } catch (error) {
+      notify(error.message || "The project could not be deleted.");
+      return;
+    }
     setProjects((old) => old.filter((item) => item.id !== project.id));
     setSidebarProjectMenuId(null);
     if (activeProject?.id === project.id) {
@@ -704,6 +820,36 @@ function App() {
     setMobileNav(false);
     setNotificationsOpen(false);
     setSidebarProjectMenuId(null);
+  };
+
+  const handleAuthenticate = async ({ mode, name, email, password }) => {
+    setAuthNotice("");
+    if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
+    const result = mode === "signup"
+      ? await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { data: { full_name: name.trim() }, emailRedirectTo: window.location.origin },
+        })
+      : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (result.error) return { error: result.error.message };
+    if (!result.data.session) {
+      const message = "Check your email to confirm your account, then return here to sign in.";
+      setAuthNotice(message);
+      return { message };
+    }
+    setSession(result.data.session);
+    setPage("dashboard");
+    return {};
+  };
+
+  const handleSignOut = async () => {
+    if (supabase) await supabase.auth.signOut();
+    setProjects([]);
+    setActiveProject(null);
+    setProfileMenuOpen(false);
+    setAuthNotice("");
+    navigate("landing");
   };
 
   const exitDemo = () => {
@@ -749,7 +895,7 @@ function App() {
     navigate("overview");
   };
 
-  const startAnalysis = (event) => {
+  const startAnalysis = async (event) => {
     event.preventDefault();
     if (!request.trim()) {
       notify("Add the client’s message before reviewing requirements.");
@@ -760,35 +906,48 @@ function App() {
       return;
     }
     const now = new Date().toISOString();
-    const project = activeProject
-      ? { ...activeProject, name: projectName.trim(), client: clientName.trim() || "Client not specified", request, analysis: null, briefData: null, initialDraft: null, finalDraft: null, deliverables: (activeProject.deliverables || []).filter((item) => item.source !== "analysis"), analysisStatus: "pending", briefStatus: "Draft", updated: "Just now", updatedAt: now }
-      : {
-          id: Date.now(),
-          name: projectName.trim() || "Untitled brief",
+    let project;
+    try {
+      if (activeProject?.remote && activeProject.request === request.trim()) {
+        project = {
+          ...activeProject,
+          name: projectName.trim(),
           client: clientName.trim() || "Client not specified",
-          status: "Draft",
-          updated: "Just now",
-          createdAt: now,
-          updatedAt: now,
-          progress: 0,
-          category: "New brief",
-          request,
           analysis: null,
           briefData: null,
           initialDraft: null,
           finalDraft: null,
-          deliverables: [],
-          questions: [],
+          deliverables: (activeProject.deliverables || []).filter((item) => item.source !== "analysis"),
           analysisStatus: "pending",
           briefStatus: "Draft",
+          updated: "Just now",
+          updatedAt: now,
         };
+      } else {
+        const saved = await createRemoteProject({ title: projectName.trim(), original_request: request.trim() });
+        project = {
+          ...backendProjectToUi(saved),
+          name: projectName.trim(),
+          client: clientName.trim() || "Client not specified",
+          request: request.trim(),
+          analysis: null,
+          analysisStatus: "pending",
+          briefStatus: "Draft",
+          createdAt: saved.created_at || now,
+          updatedAt: saved.created_at || now,
+        };
+      }
+    } catch (error) {
+      notify(error.message || "The project could not be saved. Please sign in again and retry.");
+      return;
+    }
     setActiveProject(project);
     setProjects((old) => [project, ...old.filter((item) => item.id !== project.id)]);
     setQuestions((old) => activeProject ? old.filter((question) => question.source !== "analysis") : []);
     navigate("analysis");
   };
 
-  const saveAnalysisResult = useCallback((projectId, findings, briefData) => {
+  const saveAnalysisResult = useCallback((projectId, findings, briefData = EMPTY_BRIEF_DATA, generatedQuestions = []) => {
     if (projectId === null || projectId === undefined) return;
     const updateProject = (project) => {
       if (project?.id !== projectId) return project;
@@ -814,14 +973,14 @@ function App() {
       const customQuestions = old
         .filter((question) => question.source !== "analysis")
         .map((question) => ({ ...question, source: "custom" }));
-      const generatedQuestions = questionsFromFindings(findings).map((question) => {
+      const generated = (generatedQuestions.length ? generatedQuestions : questionsFromFindings(findings)).map((question) => {
         const saved = previous.get(question.sourceFindingId);
         return saved ? {
           ...question, text: saved.text, category: saved.category, answer: saved.answer,
           responseStatus: saved.responseStatus, rationale: saved.rationale, sent: saved.sent,
         } : question;
       });
-      return [...generatedQuestions, ...customQuestions];
+      return [...generated, ...customQuestions];
     });
   }, []);
 
@@ -918,14 +1077,27 @@ function App() {
     setProjects((old) => old.map((project) => project.id === projectId ? { ...project, analysisStatus: status } : project));
   }, []);
 
-  const saveBrief = (projectId) => {
-    setProjects((old) => old.map((project) => project.id === projectId
-      ? { ...project, briefStatus: "Ready for Review", updated: "Just now", updatedAt: new Date().toISOString() }
-      : project));
-    setActiveProject((project) => project?.id === projectId
-      ? { ...project, briefStatus: "Ready for Review", updated: "Just now", updatedAt: new Date().toISOString() }
-      : project);
-    notify("Brief marked ready for review and saved on this device.");
+  const saveBrief = async (projectId) => {
+    const project = activeProject?.id === projectId ? activeProject : projects.find((item) => item.id === projectId);
+    const updatedAt = new Date().toISOString();
+    const body = project?.finalDraft?.html || (project ? createFinalDraftHtml(project, project.analysis || [], questions, project.deliverables || []) : "");
+    const checklist = (project?.deliverables || [])
+      .filter((item) => item.title?.trim())
+      .map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) }));
+    try {
+      if (project?.remote) {
+        await saveRemoteBrief(projectId, { body, checklist });
+        await saveClarifications(projectId, questions);
+      }
+      const update = (item) => item.id === projectId
+        ? { ...item, briefStatus: "Ready for Review", updated: "Just now", updatedAt }
+        : item;
+      setProjects((old) => old.map(update));
+      setActiveProject((item) => item?.id === projectId ? update(item) : item);
+      notify(project?.remote ? "Brief and checklist saved to your workspace." : "Brief marked ready for review.");
+    } catch (error) {
+      notify(error.message || "The brief could not be saved.");
+    }
   };
 
   const addQuestion = () => {
@@ -962,8 +1134,8 @@ function App() {
       date: formatProjectDate(project),
     })), [projects]);
   const unreadNotifications = notificationItems.filter((item) => !readNotificationIds.includes(item.id)).length;
-  const profileInitial = "D";
-  const profileName = "Demo member";
+  const profileName = session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || "Workspace member";
+  const profileInitial = profileName.slice(0, 1).toUpperCase();
 
   const pageTitle = {
     dashboard: "Dashboard", projects: "My Briefs", create: "Create a project",
@@ -972,8 +1144,18 @@ function App() {
     settings: "Settings", help: "Help Center"
   }[page] || "Overview";
 
+  if (!authReady) {
+    return <div className="entry-page entry-auth-page"><div className="entry-auth-card"><p>Loading your workspace…</p></div></div>;
+  }
+
   if (["landing", "login", "signup"].includes(page)) {
-    return <EntryExperience page={page} navigate={navigate} onAuthenticate={() => navigate("dashboard")} />;
+    return <EntryExperience
+      page={page}
+      navigate={navigate}
+      onAuthenticate={handleAuthenticate}
+      authNotice={authNotice}
+      supabaseConfigured={isSupabaseConfigured}
+    />;
   }
 
   return (
@@ -1035,16 +1217,16 @@ function App() {
             <button className={`nav-item ${page === "help" ? "active" : ""}`} onClick={() => navigate("help")}><CircleHelp size={17}/><span>Help Center</span></button>
           </nav>
           <div className="profile-menu-wrap">
-            <button className="profile-row" type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-label="Demo workspace menu" title="Demo workspace menu" aria-expanded={profileMenuOpen} aria-haspopup="menu">
+            <button className="profile-row" type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-label="Workspace account menu" title="Workspace account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu">
               <div className="profile-avatar">{profileInitial}</div>
-              <div className="profile-copy"><strong>{profileName}</strong><span>Local demo workspace</span></div>
+              <div className="profile-copy"><strong>{profileName}</strong><span>{session?.user?.email || "Signed-in workspace"}</span></div>
               <MoreHorizontal size={18} className="muted-icon"/>
             </button>
             {profileMenuOpen && <div className="profile-menu" role="menu">
               <button role="menuitem" onClick={() => navigate("settings")}><Settings size={16}/><span>Workspace preferences</span></button>
               <button role="menuitem" onClick={() => navigate("help")}><CircleHelp size={16}/><span>Help Center</span></button>
               <div className="workspace-menu-divider"/>
-              <button role="menuitem" className="workspace-logout" onClick={exitDemo}><ArrowLeft size={16}/><span>Exit demo</span></button>
+              <button role="menuitem" className="workspace-logout" onClick={handleSignOut}><ArrowLeft size={16}/><span>Sign out</span></button>
             </div>}
           </div>
         </div>
@@ -1321,6 +1503,20 @@ function AnalysisResults({ project, onBack, onInitialDraft, onAnalysisResult, on
       updateStatus({ status: "empty", findings: [] });
     } else if (Array.isArray(project.analysis)) {
       setAnalysis({ status: "complete", findings: project.analysis });
+    } else if (project?.remote) {
+      updateStatus({ status: "loading", findings: [] });
+      analyzeProject(project.id)
+        .then((payload) => {
+          if (cancelled) return;
+          const findings = (payload.items || []).map(toUiFinding);
+          const generatedQuestions = (payload.clarification_questions || []).map(toUiQuestion);
+          setAnalysis({ status: "complete", findings });
+          onAnalysisResult(project.id, findings, EMPTY_BRIEF_DATA, generatedQuestions);
+        })
+        .catch((error) => {
+          if (cancelled) return;
+          updateStatus({ status: "error", findings: [], message: error.message || "The analysis request failed." });
+        });
     } else if (!ANALYSIS_API_URL) {
       updateStatus({ status: "pending", findings: [] });
     } else {
@@ -1367,7 +1563,7 @@ function AnalysisResults({ project, onBack, onInitialDraft, onAnalysisResult, on
       cancelled = true;
       controller.abort();
     };
-  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.id, project?.name, project?.request]);
+  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.id, project?.name, project?.remote, project?.request]);
 
   const counts = ANALYSIS_STATUSES.map((status) => ({
     status,

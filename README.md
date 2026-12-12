@@ -72,7 +72,7 @@ Production signup was tested with a fresh account. The Brevo confirmation email 
 
 - Browse and search saved projects in the **My Briefs** card view.
 - Use workspace and profile menus to reach account settings, the Help Center, or sign out.
-- Try the workspace without an account; analysis and brief editing work in guest mode, while saving briefs, checklists, questions, and responses requires sign-in. Saved briefs are only loaded for authenticated users.
+- Sign in to sync briefs across devices. The frontend uses Supabase Auth, the Render API, and Supabase RLS; saved briefs are only loaded for the authenticated user.
 - Open recent projects from the notification panel and mark activity as read.
 - Set your display name, workspace name, activity visibility, compact spacing, and reduced motion. These preferences are saved per account in the current browser.
 

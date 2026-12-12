@@ -101,22 +101,34 @@ function LandingPage({ navigate }) {
   </div>;
 }
 
-function AuthPage({ mode, navigate, onAuthenticate }) {
+function AuthPage({ mode, navigate, onAuthenticate, authNotice, supabaseConfigured }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [message, setMessage] = useState(authNotice || "");
+  const [busy, setBusy] = useState(false);
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     setError("");
+    setMessage("");
     if (isSignup && password !== confirmPassword) {
       setError("Your passwords don’t match yet.");
       return;
     }
-    onAuthenticate();
+    setBusy(true);
+    try {
+      const result = await onAuthenticate({ mode, name, email, password });
+      if (result?.error) setError(result.error);
+      if (result?.message) setMessage(result.message);
+    } catch (authError) {
+      setError(authError.message || "Authentication failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return <div className="entry-page entry-auth-page">
@@ -138,16 +150,17 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
           <h2 id="entry-auth-title">{isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
           <p>{isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
         </div>
-        <div className="entry-demo-notice" role="note"><Sparkles size={14}/><span><strong>Demo flow</strong> — this prototype does not create or verify an account.</span></div>
+        <div className="entry-demo-notice" role="note"><Sparkles size={14}/><span><strong>Secure workspace</strong> — your saved briefs sync after you sign in.</span></div>
         <form className="entry-auth-form" onSubmit={submit}>
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
           <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required/></label>
           <label>Password<input type="password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/></label>
           {isSignup && <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/></label>}
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
-          <EntryButton type="submit" onClick={undefined} icon={ArrowRight}>{isSignup ? "Create account · demo" : "Continue · demo"}</EntryButton>
+          {message && <p className="entry-auth-message" role="status">{message}</p>}
+          <EntryButton type="submit" onClick={undefined} disabled={busy || !supabaseConfigured} icon={ArrowRight}>{busy ? "Please wait…" : isSignup ? "Create account" : "Continue"}</EntryButton>
         </form>
-        <p className="entry-demo-disclaimer">Demo only: no account is created, and your password is not stored or sent to a backend.</p>
+        <p className="entry-demo-disclaimer">Your password is handled securely by Supabase and is never stored by BriefReady.</p>
         <div className="entry-auth-switch">{isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isSignup ? "login" : "signup")}>{isSignup ? "Log in" : "Create an account"}</button></div>
       </section>
     </main>
@@ -155,7 +168,7 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
   </div>;
 }
 
-export default function EntryExperience({ page, navigate, onAuthenticate }) {
+export default function EntryExperience({ page, navigate, onAuthenticate, authNotice = "", supabaseConfigured = false }) {
   if (page === "landing") return <LandingPage navigate={navigate}/>;
-  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate}/>;
+  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} authNotice={authNotice} supabaseConfigured={supabaseConfigured}/>;
 }
