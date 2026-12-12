@@ -137,12 +137,18 @@ const commonEmailTypos = new Set([
   "gmail.co", "gmail.con", "gmail.cm", "gmal.com", "gmial.com", "gmai.com", "gamil.com", "gnail.com", "gmaill.com",
   "yahoo.co", "yahoo.cm", "yaho.com", "hotmal.com", "hotmai.com", "outlook.co", "outlook.cm", "outlok.com"
 ]);
+const recognizedEmailDomains = new Set([
+  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.in", "outlook.com", "hotmail.com", "live.com", "msn.com",
+  "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "aol.com", "zoho.com", "mail.com", "gmx.com",
+  "gmx.de", "yandex.com", "fastmail.com", "tuta.com", "tutanota.com", "hey.com"
+]);
 
 function isValidEmail(value) {
   if (!emailPattern.test(value) || value.includes("..")) return false;
   const [localPart, domain] = value.split("@");
   if (!localPart || localPart.startsWith(".") || localPart.endsWith(".")) return false;
-  return !commonEmailTypos.has(domain.toLowerCase());
+  const normalizedDomain = domain.toLowerCase();
+  return recognizedEmailDomains.has(normalizedDomain) && !commonEmailTypos.has(normalizedDomain);
 }
 
 function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
@@ -166,7 +172,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
     }
     const normalizedEmail = email.trim();
     if (!isValidEmail(normalizedEmail)) {
-      setError("Enter a valid email address, such as name@example.com.");
+      setError("Use a Gmail, Yahoo, Outlook, or other supported email address.");
       return;
     }
     setBusy(true);
