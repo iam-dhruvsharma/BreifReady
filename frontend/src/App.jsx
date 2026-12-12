@@ -528,7 +528,6 @@ function Workspace({ user, onSignOut }) {
           {page === "settings" && <SettingsPage settingsKey={settingsKey} email={user.email} settings={settings} setSettings={setSettings} notify={notify}/>}
           {page === "help" && <HelpCenter onNavigate={navigate} onCreate={beginNewBrief}/>}
           </div>
-          <footer className="footer"><span>BRIEFREADY <span className="footer-sep">/</span> CLARITY BEFORE YOU CREATE</span><span>Built for better project conversations <span className="emerald">✳</span></span></footer>
         </div>
       </main>
       {toast && <div className="toast"><Check size={16}/>{toast}</div>}
