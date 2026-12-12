@@ -181,7 +181,7 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
         </div>
         <form className="entry-auth-form" onSubmit={submit}>
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
-          <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" required/></label>
+          <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Please enter a valid email" required/></label>
           <PasswordField key={mode} label="Password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/>
           {isSignup && <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it once more" required minLength={6}/>}
           {error && <p className="entry-auth-error" role="alert">{error}</p>}
