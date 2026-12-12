@@ -116,7 +116,13 @@ function App() {
       ? await supabase.auth.signUp({ ...credentials, options: { data: { full_name: name } } })
       : await supabase.auth.signInWithPassword(credentials);
     if (error) throw error;
-    return data.session ? "" : "Check your email to confirm your account, then sign in.";
+    return data.session ? { notice: "" } : { requiresVerification: true };
+  }
+
+  async function verifySignupCode({ email, token }) {
+    if (!supabase) throw new Error("Configure the Supabase URL and publishable key before signing in.");
+    const { error } = await supabase.auth.verifyOtp({ email, token, type: "signup" });
+    if (error) throw error;
   }
 
   if (session) return <Workspace key={session.user.id} user={session.user} onSignOut={async () => {
@@ -124,7 +130,7 @@ function App() {
     if (error) throw error;
     setPage("landing");
   }} />;
-  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} />;
+  return <EntryExperience page={page} navigate={setPage} onAuthenticate={authenticate} onVerifySignup={verifySignupCode} />;
 }
 
 function readSavedSettings(storageKey, user) {

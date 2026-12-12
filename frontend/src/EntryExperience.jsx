@@ -134,7 +134,7 @@ function PasswordField({ label, name, ...inputProps }) {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function AuthPage({ mode, navigate, onAuthenticate }) {
+function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
   const isSignup = mode === "signup";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -142,6 +142,8 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async (event) => {
@@ -159,7 +161,32 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
     setBusy(true);
     setNotice("");
     try {
-      setNotice(await onAuthenticate({ email: normalizedEmail, password, name: name.trim(), isSignup }));
+      const result = await onAuthenticate({ email: normalizedEmail, password, name: name.trim(), isSignup });
+      if (result?.requiresVerification) {
+        setEmail(normalizedEmail);
+        setVerificationPending(true);
+        setNotice("Check your email for a verification code, then enter it here.");
+      } else {
+        setNotice(result?.notice || "");
+      }
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verifyCode = async (event) => {
+    event.preventDefault();
+    setError("");
+    const token = verificationCode.trim();
+    if (!/^\d{6}$/.test(token)) {
+      setError("Enter the 6-digit code from your email.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onVerifySignup({ email: email.trim(), token });
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -186,7 +213,13 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
           <h2 id="entry-auth-title">{isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
           <p>{isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
         </div>
-        <form className="entry-auth-form" onSubmit={submit}>
+        {verificationPending ? <form className="entry-auth-form" onSubmit={verifyCode}>
+          <p className="entry-auth-code-copy">We sent a 6-digit code to <strong>{email}</strong>. You can open the email on your phone and enter the code here.</p>
+          <label>Verification code<input type="text" inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter 6-digit code" maxLength={6} required/></label>
+          {error && <p className="entry-auth-error" role="alert">{error}</p>}
+          <p className="entry-auth-help">You can also use the confirmation link in the email if you prefer.</p>
+          <EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : "Verify email"}</EntryButton>
+        </form> : <form className="entry-auth-form" onSubmit={submit}>
           {isSignup && <label>Full name<input type="text" name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" required/></label>}
           <label>Email address<input type="email" name="email" autoComplete="email" value={email} onChange={(event) => { setEmail(event.target.value); setNotice(""); }} placeholder="Please enter a valid email" required/></label>
           <PasswordField key={mode} label="Password" name="password" autoComplete={isSignup ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={isSignup ? "Create a password" : "Enter your password"} required minLength={6}/>
@@ -195,6 +228,7 @@ function AuthPage({ mode, navigate, onAuthenticate }) {
           {notice && <p role="status">{notice}</p>}
           <EntryButton type="submit" disabled={busy} icon={ArrowRight}>{busy ? "Please wait…" : isSignup ? "Create account" : "Log in"}</EntryButton>
         </form>
+        }
         <div className="entry-auth-switch">{isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isSignup ? "login" : "signup")}>{isSignup ? "Log in" : "Create an account"}</button></div>
       </section>
     </main>
