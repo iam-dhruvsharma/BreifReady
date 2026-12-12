@@ -188,7 +188,10 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
     try {
       await onVerifySignup({ email: email.trim(), token });
     } catch (failure) {
-      setError(failure.message);
+      const message = failure?.message || "";
+      setError(/invalid|expired|token|otp/i.test(message)
+        ? "Invalid or expired verification code. Check your email and try again."
+        : message || "We couldn’t verify that code. Please try again.");
     } finally {
       setBusy(false);
     }
