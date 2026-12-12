@@ -133,7 +133,10 @@ function PasswordField({ label, name, ...inputProps }) {
 }
 
 const emailPattern = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
-const commonEmailTypos = new Set(["gmail.co", "gmal.com", "gmial.com", "gmai.com", "gmail.con", "yahoo.co", "yaho.com", "hotmal.com", "outlook.co"]);
+const commonEmailTypos = new Set([
+  "gmail.co", "gmail.con", "gmail.cm", "gmal.com", "gmial.com", "gmai.com", "gamil.com", "gnail.com", "gmaill.com",
+  "yahoo.co", "yahoo.cm", "yaho.com", "hotmal.com", "hotmai.com", "outlook.co", "outlook.cm", "outlok.com"
+]);
 
 function isValidEmail(value) {
   if (!emailPattern.test(value) || value.includes("..")) return false;
