@@ -236,7 +236,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup }) {
   </div>;
 }
 
-export default function EntryExperience({ page, navigate, onAuthenticate }) {
+export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup }) {
   if (page === "landing") return <LandingPage navigate={navigate}/>;
-  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate}/>;
+  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup}/>;
 }
