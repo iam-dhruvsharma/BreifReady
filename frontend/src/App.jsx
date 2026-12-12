@@ -6,6 +6,7 @@ import {
   analyzeProject,
   createProject as createRemoteProject,
   deleteProject as deleteRemoteProject,
+  loadClarifications,
   listProjects,
   readProject,
   saveBrief as saveRemoteBrief,
@@ -670,7 +671,15 @@ function App() {
     if (!session) return;
     let cancelled = false;
     listProjects()
-      .then(async (summaries) => Promise.all((summaries || []).map((summary) => readProject(summary.id))))
+      .then(async (summaries) => Promise.all((summaries || []).map(async (summary) => {
+        const record = await readProject(summary.id);
+        try {
+          record.project_clarifications = { questions: await loadClarifications(summary.id) };
+        } catch {
+          record.project_clarifications = { questions: [] };
+        }
+        return record;
+      })))
       .then((records) => {
         if (!cancelled) setProjects(records.map(backendProjectToUi));
       })

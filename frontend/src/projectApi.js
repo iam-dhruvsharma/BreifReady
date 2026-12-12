@@ -47,7 +47,15 @@ export async function listProjects() {
 }
 export const createProject = (project) => request("/projects", { method: "POST", body: JSON.stringify(project) });
 export const readProject = (projectId) => request(`/projects/${projectId}`);
-export const deleteProject = (projectId) => request(`/projects/${projectId}`, { method: "DELETE" });
+export async function deleteProject(projectId) {
+  try {
+    return await request(`/projects/${projectId}`, { method: "DELETE" });
+  } catch (error) {
+    if (![404, 405].includes(error.status) || !supabase) throw error;
+    const { error: deleteError } = await supabase.from("projects").delete().eq("id", projectId);
+    if (deleteError) throw new ProjectApiError(deleteError.message);
+  }
+}
 export const analyzeProject = (projectId) => request(`/projects/${projectId}/analyze`, {
   method: "POST",
   body: JSON.stringify({ persist: true, include_clarifications: true }),
@@ -56,10 +64,32 @@ export const saveBrief = (projectId, brief) => request(`/projects/${projectId}/b
   method: "PUT",
   body: JSON.stringify(brief),
 });
-export const saveClarifications = (projectId, questions) => request(`/projects/${projectId}/clarifications`, {
-  method: "PUT",
-  body: JSON.stringify({ questions }),
-});
+export async function loadClarifications(projectId) {
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("project_clarifications")
+    .select("questions")
+    .eq("project_id", projectId)
+    .maybeSingle();
+  if (error) throw new ProjectApiError(error.message);
+  return data?.questions || [];
+}
+
+export async function saveClarifications(projectId, questions) {
+  try {
+    return await request(`/projects/${projectId}/clarifications`, {
+      method: "PUT",
+      body: JSON.stringify({ questions }),
+    });
+  } catch (error) {
+    if (![404, 405].includes(error.status) || !supabase) throw error;
+    const { error: saveError } = await supabase
+      .from("project_clarifications")
+      .upsert({ project_id: projectId, questions }, { onConflict: "project_id" });
+    if (saveError) throw new ProjectApiError(saveError.message);
+    return { questions };
+  }
+}
 
 export { API_BASE_URL };
 
