@@ -113,7 +113,6 @@ function LandingPage({ navigate, onGuest }) {
         <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Get started</EntryButton>
       </section>
     </main>
-    <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span>Built for better project conversations <b>✳</b></span></footer>
   </div>;
 }
 
@@ -245,7 +244,6 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onGuest }) {
         <button className="entry-guest-link" type="button" onClick={onGuest}>Continue without an account</button>
       </section>
     </main>
-    <footer className="entry-footer"><span>BRIEFREADY <i>/</i> CLARITY BEFORE YOU CREATE</span><span><CircleHelp size={12}/> BriefReady</span></footer>
   </div>;
 }
 
