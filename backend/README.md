@@ -58,10 +58,8 @@ All `/projects*` endpoints require `Authorization: Bearer <supabase_access_token
 * `GET /projects?offset=0` — List authenticated user's projects.
 * `POST /projects` — Create a project (`title`, `original_request`).
 * `GET /projects/{project_id}` — Fetch project details, ordered `requirements`, and saved `project_briefs`.
-* `DELETE /projects/{project_id}` — Delete an authenticated user's project and its dependent records.
 * `PUT /projects/{project_id}/requirements` — Atomically replace project requirements via `rpc/replace_project_requirements`.
 * `PUT /projects/{project_id}/brief` — Upsert `project_briefs` (`body`, `checklist`).
-* `PUT /projects/{project_id}/clarifications` — Upsert the editable clarification questions and client responses.
 
 ### AI Workflow Endpoints
 

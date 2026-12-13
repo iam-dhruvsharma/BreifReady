@@ -47,18 +47,31 @@ export async function listProjects() {
 }
 export const createProject = (project) => request("/projects", { method: "POST", body: JSON.stringify(project) });
 export const readProject = (projectId) => request(`/projects/${projectId}`);
+// This backend contract has no DELETE route; the authenticated Supabase client applies project RLS.
 export async function deleteProject(projectId) {
-  try {
-    return await request(`/projects/${projectId}`, { method: "DELETE" });
-  } catch (error) {
-    if (![404, 405].includes(error.status) || !supabase) throw error;
-    const { error: deleteError } = await supabase.from("projects").delete().eq("id", projectId);
-    if (deleteError) throw new ProjectApiError(deleteError.message);
-  }
+  if (!supabase) throw new ProjectApiError("Supabase authentication is not configured.");
+  const { error } = await supabase.from("projects").delete().eq("id", projectId);
+  if (error) throw new ProjectApiError(error.message);
 }
 export const analyzeProject = (projectId) => request(`/projects/${projectId}/analyze`, {
   method: "POST",
   body: JSON.stringify({ persist: true, include_clarifications: true }),
+});
+export const generateClarificationQuestions = (projectId, items) => request(`/projects/${projectId}/clarifications/questions`, {
+  method: "POST",
+  body: JSON.stringify({ items }),
+});
+export const resolveClarificationAnswers = (projectId, payload) => request(`/projects/${projectId}/clarifications/resolve`, {
+  method: "POST",
+  body: JSON.stringify(payload),
+});
+export const generateProjectBrief = (projectId, payload) => request(`/projects/${projectId}/brief/generate`, {
+  method: "POST",
+  body: JSON.stringify(payload),
+});
+export const saveRequirements = (projectId, items) => request(`/projects/${projectId}/requirements`, {
+  method: "PUT",
+  body: JSON.stringify({ items }),
 });
 export const saveBrief = (projectId, brief) => request(`/projects/${projectId}/brief`, {
   method: "PUT",
@@ -75,20 +88,16 @@ export async function loadClarifications(projectId) {
   return data?.questions || [];
 }
 
+// Clarifications are stored in their own RLS-protected table; the current backend exposes AI actions, not persistence routes.
 export async function saveClarifications(projectId, questions) {
-  try {
-    return await request(`/projects/${projectId}/clarifications`, {
-      method: "PUT",
-      body: JSON.stringify({ questions }),
-    });
-  } catch (error) {
-    if (![404, 405].includes(error.status) || !supabase) throw error;
-    const { error: saveError } = await supabase
-      .from("project_clarifications")
-      .upsert({ project_id: projectId, questions }, { onConflict: "project_id" });
-    if (saveError) throw new ProjectApiError(saveError.message);
-    return { questions };
-  }
+  if (!supabase) throw new ProjectApiError("Supabase authentication is not configured.");
+  const { data, error } = await supabase
+    .from("project_clarifications")
+    .upsert({ project_id: projectId, questions }, { onConflict: "project_id" })
+    .select("questions")
+    .single();
+  if (error) throw new ProjectApiError(error.message);
+  return data;
 }
 
 export { API_BASE_URL };

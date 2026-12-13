@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -93,17 +93,8 @@ class BriefInput(BaseModel):
     checklist: list[ChecklistItem] = Field(default_factory=list, max_length=200)
 
 
-class ClarificationsInput(BaseModel):
-    """User-authored clarification questions and responses for a project."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    questions: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
-
-
 class ProjectDetail(Project):
     """Detailed project view including ordered requirements and saved brief."""
 
     requirements: list[Requirement]
     project_briefs: BriefInput | None
-    project_clarifications: ClarificationsInput | None = None

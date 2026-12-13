@@ -9,7 +9,7 @@ from fastapi import HTTPException, Request
 
 from app.dependencies import Token
 
-_PROJECT_SCOPED_WRITE_RESOURCES = frozenset({"rpc/replace_project_requirements", "project_briefs", "project_clarifications"})
+_PROJECT_SCOPED_WRITE_RESOURCES = frozenset({"rpc/replace_project_requirements", "project_briefs"})
 _VALIDATION_PG_CODES = frozenset({"22023", "22P02", "23502", "23514"})
 _SIMPLE_STATUS_ERRORS: dict[int, tuple[int, str]] = {
     404: (404, "The requested resource was not found"),
