@@ -398,10 +398,19 @@ function pendingClarificationList(questions) {
     : `<p data-live-pending>No clarification questions are currently pending.</p>`;
 }
 
+function projectOverviewFallback(project) {
+  const request = String(project?.request || "").trim();
+  if (!request) return "";
+  const sentences = request.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const overview = sentences.slice(0, 2).join(" ");
+  return overview.length > 360 ? `${overview.slice(0, 357).trimEnd()}…` : overview;
+}
+
 function createInitialDraftHtml(project, requirements, questions, deliverables, preferences = {}) {
   const data = project?.briefData || {};
   const showSourceQuotes = preferences.showSourceQuotes !== false;
   const date = project?.createdAt ? new Date(project.createdAt).toLocaleDateString() : "Not provided";
+  const overview = data.description?.trim() || projectOverviewFallback(project);
   const timeline = data.timeline?.trim() || getConfirmedAnalysisValue(requirements, /timeline|deadline|launch|schedule|date/i);
   const unclearTimeline = getUnclearAnalysisEvidence(requirements, /timeline|deadline|launch|schedule|date/i);
   const budget = data.budget?.trim() || getConfirmedAnalysisValue(requirements, /budget|cost|price|fee|spend/i);
@@ -412,7 +421,7 @@ function createInitialDraftHtml(project, requirements, questions, deliverables, 
     <div class="document-rule"></div>
     <h2>Project Information</h2><table><tbody><tr><th>Project</th><td data-project-field="name">${escapeHtml(project?.name || "Not provided")}</td></tr><tr><th>Client</th><td data-project-field="client">${escapeHtml(project?.client || "Not provided")}</td></tr><tr><th>Date</th><td>${escapeHtml(date)}</td></tr></tbody></table>
     ${showSourceQuotes ? `<h2>Original Client Message</h2><p class="document-source">${escapeHtml(project?.request || "No original client message is available.")}</p>` : ""}
-    <h2>Project Overview</h2><p data-document-field="overview">${escapeHtml(data.description?.trim() || "No project overview was returned by the available analysis.")}</p>
+    <h2>Project Overview</h2><p data-document-field="overview">${escapeHtml(overview || "To be confirmed from the original client request.")}</p>
     <h2>Confirmed Requirements</h2>${requirementDocumentList(requirements, ["Confirmed"], preferences)}
     <h2>Unclear Requirements</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}
     <h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}
@@ -514,7 +523,7 @@ function createInitialDraftData(project, requirements, deliverables) {
   return {
     projectName: project?.name || "",
     clientName: project?.client || "",
-    overview: data.description || "",
+    overview: data.description?.trim() || projectOverviewFallback(project),
     objectives: [...(data.objectives || [])],
     scope: [...(data.scope || [])],
     deliverables: deliverables.map((item) => ({ ...item })),
