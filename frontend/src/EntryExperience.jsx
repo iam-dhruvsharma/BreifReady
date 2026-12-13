@@ -99,7 +99,6 @@ function LandingPage({ navigate, onGuest }) {
       </section>
 
     </main>
-    <footer className="entry-footer"><span>BRIEFREADY</span></footer>
   </div>;
 }
 
@@ -217,7 +216,6 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
         {!verificationStep && !isReset && <div className="entry-auth-switch">{isForgot ? "Remembered your password?" : isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isForgot ? "login" : isSignup ? "login" : "signup")}>{isForgot || isSignup ? "Log in" : "Create an account"}</button></div>}
       </section>
     </main>
-    <footer className="entry-footer"><span>BRIEFREADY</span>{onGuest && !isReset && <button type="button" className="entry-footer-guest" onClick={onGuest}>Continue without an account</button>}</footer>
   </div>;
 }
 

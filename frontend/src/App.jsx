@@ -1457,7 +1457,6 @@ function App() {
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
           {page === "help" && <HelpCenter onNavigate={navigate}/>}
           </div>
-          <footer className="footer"><span>BRIEFREADY</span></footer>
         </div>
       </main>
       {toast && <div className="toast"><Check size={16}/>{toast}</div>}
