@@ -72,6 +72,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .sidebar-project-rename button{width:26px;height:28px}
 .sidebar-recent-empty{display:flex;align-items:center;gap:9px;margin:8px 10px;color:#9aa69e;font-size:13px;line-height:1.5}
 .sidebar-recent-empty svg{flex:0 0 auto}
+.sidebar-recent-loading{display:flex;align-items:center;gap:9px;margin:8px 10px;color:#9aa69e;font-size:13px;line-height:1.5}
+.sidebar-recent-loading svg{flex:0 0 auto;color:#6ee7b7}
 
 /* Keep project actions attached to the complete row.  Anchoring the menu to
    the 27px action wrapper made bottom rows overlap the brief above them. */
@@ -855,6 +857,12 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 .empty-state-copy h2{margin:0;color:#f1f5f3;font:400 25px/1.2 var(--serif);letter-spacing:-.02em}
 .empty-state-copy p{margin:0;color:#a1ada6;line-height:1.65}
 .library-empty .button{margin-top:3px}
+.brief-loading-state{width:min(100%,820px);min-height:180px;margin:26px auto 0;padding:34px 28px;display:flex;align-items:center;justify-content:center;gap:14px;border:1px solid rgba(16,185,129,.2);border-radius:16px;background:rgba(16,185,129,.035);color:#a1ada6}
+.brief-loading-state>svg{flex:0 0 auto;color:#6ee7b7}
+.brief-loading-state h2{margin:0 0 7px;color:#f1f5f3;font:400 25px/1.2 var(--serif);letter-spacing:-.02em}
+.brief-loading-state p{margin:0;color:#a1ada6;line-height:1.6}
+.brief-loading-error{border-color:rgba(248,113,113,.25);background:rgba(248,113,113,.035)}
+.brief-loading-error>svg{color:#fca5a5}
 
 @media(max-width:1050px){
   .dashboard-shell .content-wrap{padding:24px 34px 18px}
@@ -866,6 +874,7 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
   .dashboard-welcome .welcome-copy p{font-size:15px;margin-bottom:23px}
   .library-empty{min-height:250px;margin-top:20px;padding:34px 20px;gap:15px}
   .empty-state-copy h2{font-size:23px}
+  .brief-loading-state{min-height:210px;margin-top:20px;padding:30px 20px;align-items:flex-start;justify-content:flex-start}
   .sidebar-bottom{margin-top:12px}
 }
 @media(max-width:420px){

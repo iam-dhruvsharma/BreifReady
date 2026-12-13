@@ -421,6 +421,7 @@ function createInitialDraftHtml(project, requirements, questions, deliverables, 
   const unclearTimeline = getUnclearAnalysisEvidence(requirements, /timeline|deadline|launch|schedule|date/i);
   const budget = data.budget?.trim() || getConfirmedAnalysisValue(requirements, /budget|cost|price|fee|spend/i);
   const scope = data.scope || [];
+  const draftData = { ...data, description: overview };
   return `<header class="document-top"><div class="document-brand">BRIEF<span>READY</span></div><span>INITIAL PROJECT DRAFT</span></header>
     <h1 data-project-field="name">${escapeHtml(project?.name || "Project brief")}</h1>
     <p class="document-subtitle">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
@@ -438,7 +439,7 @@ function createInitialDraftHtml(project, requirements, questions, deliverables, 
     <h2>Timeline and Milestones</h2><p data-document-field="timeline">${escapeHtml(timeline || (unclearTimeline ? `Needs clarification: ${unclearTimeline}` : "Not provided — to be confirmed."))}</p>
     <h2>Budget and Commercial Details</h2><p data-document-field="budget">${escapeHtml(budget || "Not provided — to be confirmed.")}</p>
     <h2>Clarification Questions</h2>${questionDocumentList(questions, { includeAnswers: false })}
-    <h2>To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, data)}
+    <h2>To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, draftData)}
     <footer class="document-signoff"><span>BRIEFREADY / INITIAL DRAFT</span><span>EDIT AND SAVE BEFORE SHARING</span></footer>`;
 }
 
@@ -723,6 +724,8 @@ function readSavedSettings() {
 function App() {
   const [page, setPage] = useState("landing");
   const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsLoadError, setProjectsLoadError] = useState("");
   const [settings, setSettings] = useState(readSavedSettings);
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
@@ -775,24 +778,41 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      setProjectsLoading(false);
+      return;
+    }
     let cancelled = false;
-    listProjects()
-      .then(async (summaries) => Promise.all((summaries || []).map(async (summary) => {
-        const record = await readProject(summary.id);
-        try {
-          record.project_clarifications = { questions: await loadClarifications(summary.id) };
-        } catch {
-          record.project_clarifications = { questions: [] };
-        }
-        return record;
-      })))
-      .then((records) => {
+    setProjects([]);
+    setProjectsLoading(true);
+    setProjectsLoadError("");
+
+    const loadSavedProjects = async () => {
+      try {
+        const summaries = await listProjects();
+        const records = await Promise.all((summaries || []).map(async (summary) => {
+          // These requests are independent; running them together avoids making
+          // every saved brief wait for its clarification query in sequence.
+          const [record, savedQuestions] = await Promise.all([
+            readProject(summary.id),
+            loadClarifications(summary.id).catch(() => []),
+          ]);
+          record.project_clarifications = { questions: savedQuestions };
+          return record;
+        }));
         if (!cancelled) setProjects(records.map(backendProjectToUi));
-      })
-      .catch((error) => {
-        if (!cancelled) notify(error.message || "Saved briefs could not be loaded.");
-      });
+      } catch (error) {
+        if (!cancelled) {
+          const message = error.message || "Saved briefs could not be loaded.";
+          setProjectsLoadError(message);
+          notify(message);
+        }
+      } finally {
+        if (!cancelled) setProjectsLoading(false);
+      }
+    };
+
+    loadSavedProjects();
     return () => { cancelled = true; };
   }, [session?.user?.id]);
 
@@ -1005,6 +1025,8 @@ function App() {
   const handleSignOut = async () => {
     if (supabase) await supabase.auth.signOut();
     setProjects([]);
+    setProjectsLoading(false);
+    setProjectsLoadError("");
     setActiveProject(null);
     setProfileMenuOpen(false);
     setAuthNotice("");
@@ -1475,7 +1497,7 @@ function App() {
             <span className="nav-label">RECENT BRIEFS</span>
             <button className="sidebar-view-all" type="button" onClick={() => navigate("projects")} aria-label="View all briefs" title="View all briefs"><span>View all</span><ArrowUpRight size={13}/></button>
           </div>
-          {recentProjects.length > 0 ? <div className="sidebar-recent-list">
+          {projectsLoading ? <div className="sidebar-recent-loading" role="status"><LoaderCircle size={15} className="analysis-spinner" aria-hidden="true"/><span>Loading your saved briefs…</span></div> : recentProjects.length > 0 ? <div className="sidebar-recent-list">
             {recentProjects.map((project) => <div className="sidebar-project-item" key={project.id}>
               {renamingProjectId === project.id ? <form className="sidebar-project-rename" onSubmit={(event) => { event.preventDefault(); saveProjectRename(project.id); }} onKeyDown={(event) => { if (event.key === "Escape") cancelProjectRename(); }}>
                 <input autoFocus aria-label={`Rename ${project.name}`} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} />
@@ -1550,7 +1572,7 @@ function App() {
         <div className="content-wrap">
           <div key={page} className={`page-transition page-transition-${page}`}>
           {page === "dashboard" && <Dashboard onCreate={startNewProject}/>}
-          {page === "projects" && <Projects projects={projects} onCreate={startNewProject} onOpen={openProject}/>}
+          {page === "projects" && <Projects projects={projects} loading={projectsLoading} loadError={projectsLoadError} onCreate={startNewProject} onOpen={openProject}/>}
           {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onExample={(example) => { setProjectName(example.projectName); setClientName(example.clientName); setRequest(example.request); }} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
@@ -1784,13 +1806,13 @@ function StatusPill({ status }) {
   return <span className={`status-pill status-${cls}`}><i/>{status}</span>;
 }
 
-function Projects({ projects, onCreate, onOpen }) {
+function Projects({ projects, loading, loadError, onCreate, onOpen }) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => projects.filter(p => `${p.name} ${p.client}`.toLowerCase().includes(query.toLowerCase())), [projects, query]);
   return <>
     <PageHeading eyebrow="PROJECT LIBRARY" title={<>Your work, <em>organised.</em></>} description="Every conversation, decision and deliverable — in one workspace." action={<Button onClick={onCreate} icon={Plus}>Create project</Button>}/>
-    <div className="toolbar"><div className="search-box"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects..."/></div><span className="result-count">{filtered.length} PROJECTS</span></div>
-    {filtered.length > 0 ? <ProjectTable projects={filtered} onOpen={onOpen}/> : <div className="brief-empty-state library-empty">
+    {!loading && !loadError && <div className="toolbar"><div className="search-box"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search projects..."/></div><span className="result-count">{filtered.length} PROJECTS</span></div>}
+    {loading ? <div className="brief-loading-state surface-card" role="status"><LoaderCircle size={20} className="analysis-spinner"/><div><h2>Loading your saved briefs…</h2><p>We’re syncing your workspace so your projects appear here.</p></div></div> : loadError ? <div className="brief-loading-state brief-loading-error surface-card" role="alert"><AlertCircle size={20}/><div><h2>Saved briefs couldn’t be loaded.</h2><p>{loadError}</p></div></div> : filtered.length > 0 ? <ProjectTable projects={filtered} onOpen={onOpen}/> : <div className="brief-empty-state library-empty">
       <div className="empty-file-icon"><FileText size={20}/></div>
       <div className="empty-state-copy">
         <h2>{query ? "No briefs match that search." : "No briefs yet."}</h2>
