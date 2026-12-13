@@ -71,7 +71,6 @@ function LandingPage({ navigate, onGuest }) {
     <main>
       <section className="entry-hero">
         <div className="entry-hero-copy">
-          <div className="entry-eyebrow"><span className="entry-live-dot"/> CLARITY BEFORE YOU CREATE</div>
           <h1>Turn client conversations into <em>clear direction.</em></h1>
           <p className="entry-hero-description">BriefReady helps you organise requirements, surface open questions and shape a project brief that stays true to what your client said.</p>
           <div className="entry-hero-actions">
