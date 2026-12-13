@@ -845,6 +845,17 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
   .dashboard-welcome .welcome-copy h1{font-size:clamp(36px,10vw,44px)}
 }
 
+/* Keep the workspace scrollable and responsive on touch devices. */
+@media(max-width:760px){
+  body{overflow-x:hidden}
+  .app-shell{height:100vh;height:100dvh;min-height:100dvh;overflow:hidden}
+  .main-area{height:100vh;height:100dvh;min-height:0;overflow-x:hidden;overflow-y:scroll;-webkit-overflow-scrolling:touch;overscroll-behavior-y:auto;touch-action:pan-y}
+  .sidebar{height:100vh;height:100dvh;max-height:100dvh;touch-action:pan-y}
+  .content-wrap{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+  .ambient,.aurora-background__glow{display:none!important}
+  .stat-card:after,.shimmer:after{animation:none!important;opacity:.12}
+}
+
 .settings-grid select{height:42px;border:1px solid var(--line);border-radius:9px;background:#111713;color:#ebebeb;padding:0 11px;font-size:14px}
 .settings-preference-grid{grid-template-columns:1fr;align-items:start}
 .settings-brief-toggles{margin-top:16px}
