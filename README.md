@@ -15,6 +15,54 @@ For a quick walkthrough:
 3. Review the populated fields and click **Analyse Request**.
 4. Open **My Briefs** to reopen saved work and verify it persists after a refresh.
 
+## Product walkthrough
+
+The screenshots below show the complete BriefReady journey from a raw client message to an organized, reviewable project brief. They are included so reviewers can understand the product without first learning the codebase.
+
+### 1. Workspace dashboard
+
+![BriefReady dashboard](docs/screenshots/01-dashboard.png)
+
+The dashboard is the starting point for an authenticated workspace. It keeps the primary action—creating a new brief—visible while the left navigation provides quick access to the dashboard, the project library, settings, and help. Recent briefs are listed in the same workspace so a user can continue where they left off.
+
+### 2. Create a new brief
+
+![Create a new brief](docs/screenshots/02-create-new-brief.png)
+
+The brief intake screen captures the project name, an optional client name, and the original client request. The original message is intentionally preserved instead of being replaced by a summary; this gives the analysis and later review stages a trustworthy source of truth.
+
+### 3. My Briefs project library
+
+![My Briefs project library](docs/screenshots/03-my-briefs.png)
+
+My Briefs is the searchable project library. Each card shows the project name, client context, a short source-message preview, the current status, and the last update. A saved project can be reopened to continue editing, review its analysis, or return to the generated documents.
+
+### 4. Review requirements
+
+![Review requirements](docs/screenshots/04-review-requirements.png)
+
+The analysis view separates requirements into **Confirmed**, **Unclear**, and **Missing**. Every finding keeps an evidence quote from the original client message, so a freelancer or judge can see why the requirement was identified and decide what needs clarification before work begins.
+
+### 5. Initial project draft
+
+![Initial project draft](docs/screenshots/05-initial-project-draft.png)
+
+The initial draft turns the source message and requirement analysis into an editable, print-ready document. It includes project information, the original client message, the project overview, and the confirmed requirements. Edits are saved locally as the user works, and the document can be exported as an A4 PDF.
+
+### 6. Clarification questions
+
+![Clarification questions](docs/screenshots/06-clarification-questions.png)
+
+Clarification questions are the collaboration stage between analysis and approval. Users can add questions, record the real client responses, track pending items, and then generate the final project brief only after the open decisions have been resolved. Responses are never invented automatically.
+
+### What judges can verify
+
+- The original client wording stays attached to every project and is shown as evidence during analysis.
+- Confirmed, unclear, and missing requirements remain visibly distinct instead of being hidden in a generic summary.
+- Projects, editable drafts, checklists, and clarification responses can be saved and reopened from **My Briefs**.
+- Supabase Auth protects accounts, while row-level security keeps saved projects scoped to the signed-in user.
+- The React frontend is deployed on Vercel, the FastAPI API is deployed on Render, and Supabase provides authentication and project persistence.
+
 The production deployment uses Vercel for the React frontend, Render for the FastAPI API, and Supabase for authentication and project data. The current production analysis service is not configured, so analysis results may remain pending while the original request stays available.
 
 ### Repository map
