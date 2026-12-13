@@ -421,6 +421,7 @@ function createInitialDraftHtml(project, requirements, questions, deliverables, 
   const unclearTimeline = getUnclearAnalysisEvidence(requirements, /timeline|deadline|launch|schedule|date/i);
   const budget = data.budget?.trim() || getConfirmedAnalysisValue(requirements, /budget|cost|price|fee|spend/i);
   const scope = data.scope || [];
+  const draftData = { ...data, description: overview };
   return `<header class="document-top"><div class="document-brand">BRIEF<span>READY</span></div><span>INITIAL PROJECT DRAFT</span></header>
     <h1 data-project-field="name">${escapeHtml(project?.name || "Project brief")}</h1>
     <p class="document-subtitle">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
@@ -438,7 +439,7 @@ function createInitialDraftHtml(project, requirements, questions, deliverables, 
     <h2>Timeline and Milestones</h2><p data-document-field="timeline">${escapeHtml(timeline || (unclearTimeline ? `Needs clarification: ${unclearTimeline}` : "Not provided — to be confirmed."))}</p>
     <h2>Budget and Commercial Details</h2><p data-document-field="budget">${escapeHtml(budget || "Not provided — to be confirmed.")}</p>
     <h2>Clarification Questions</h2>${questionDocumentList(questions, { includeAnswers: false })}
-    <h2>To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, data)}
+    <h2>To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, draftData)}
     <footer class="document-signoff"><span>BRIEFREADY / INITIAL DRAFT</span><span>EDIT AND SAVE BEFORE SHARING</span></footer>`;
 }
 
