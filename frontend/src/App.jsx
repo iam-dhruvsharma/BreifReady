@@ -439,6 +439,7 @@ function createInitialDraftHtml(project, requirements, questions, deliverables, 
 function createFinalDraftHtml(project, requirements, questions, deliverables, preferences = {}) {
   const data = project?.briefData || {};
   const date = project?.createdAt ? new Date(project.createdAt).toLocaleDateString() : "Not provided";
+  const overview = data.description?.trim() || projectOverviewFallback(project);
   const includedScope = [
     ...(data.scope || []),
     ...requirements.filter((finding) => finding.status === "Confirmed").map((finding) => finding.title),
@@ -462,7 +463,7 @@ function createFinalDraftHtml(project, requirements, questions, deliverables, pr
       <h1>${escapeHtml(project?.name || "Project brief")}</h1>
       <p class="document-subtitle">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
       ${project?.generatedBriefBody ? `<section data-ai-generated-brief="true"><h2>AI-Generated Brief Draft</h2>${renderMarkdownToSafeHtml(project.generatedBriefBody)}</section>` : ""}
-      <h2>Project Overview</h2><p>${escapeHtml(data.description?.trim() || "No project overview was returned by the available analysis.")}</p>
+      <h2>Project Overview</h2><p>${escapeHtml(overview || "To be confirmed from the original client request.")}</p>
       <h2>Objectives and Scope</h2>${documentList(data.objectives || [])}${documentList(data.scope?.length ? data.scope : includedScope, "No scope was confirmed in the available project data.")}
       <h2>Requirements</h2>${requirementDocumentList(requirements, ANALYSIS_STATUSES, preferences)}
       <h2>Deliverables</h2>${deliverables.length ? `<ul class="document-checklist" data-document-list="deliverables">${deliverables.map((item) => `<li data-deliverable-id="${escapeHtml(item.id)}" data-deliverable-source="${escapeHtml(item.source || "custom")}"><input type="checkbox"${item.completed ? " checked" : ""}> <span data-deliverable-title>${escapeHtml(item.title || "Add a deliverable")}</span></li>`).join("")}</ul>` : `<ul class="document-checklist" data-document-list="deliverables"></ul><p class="document-muted">No deliverables were returned by the available analysis.</p>`}
@@ -477,7 +478,7 @@ function createFinalDraftHtml(project, requirements, questions, deliverables, pr
     <h2>Project Information</h2><table><tbody><tr><th>Project</th><td>${escapeHtml(project?.name || "Not provided")}</td></tr><tr><th>Client</th><td>${escapeHtml(project?.client || "Not provided")}</td></tr><tr><th>Prepared</th><td>${escapeHtml(new Date().toLocaleDateString())}</td></tr></tbody></table>
     ${showSourceQuotes ? `<h2>Original Client Message</h2><p class="document-source">${escapeHtml(project?.request || "No original client message is available.")}</p>` : ""}
     ${project?.generatedBriefBody ? `<section data-ai-generated-brief="true"><h2>AI-Generated Brief Draft</h2>${renderMarkdownToSafeHtml(project.generatedBriefBody)}</section>` : ""}
-    <h2>Final Project Overview</h2><p>${escapeHtml(data.description?.trim() || "No project overview was returned by the available analysis.")}</p>
+    <h2>Final Project Overview</h2><p>${escapeHtml(overview || "To be confirmed from the original client request.")}</p>
     <h2>Confirmed Requirements</h2>${requirementDocumentList(requirements, ["Confirmed"], preferences)}
     <h2>Updated Requirements Based on Client Answers</h2>${updatedRequirementList(requirements, questions, preferences)}
     <h2>Requirements That Remain Unclear</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}
