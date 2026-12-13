@@ -72,6 +72,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .sidebar-project-rename button{width:26px;height:28px}
 .sidebar-recent-empty{display:flex;align-items:center;gap:9px;margin:8px 10px;color:#9aa69e;font-size:13px;line-height:1.5}
 .sidebar-recent-empty svg{flex:0 0 auto}
+
+/* Keep project actions attached to the complete row.  Anchoring the menu to
+   the 27px action wrapper made bottom rows overlap the brief above them. */
+.sidebar-project-menu-wrap{position:static;min-width:0}
+.sidebar-project-menu{max-height:min(190px,calc(100dvh - 32px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sidebar-recent-item{min-width:0}
+.sidebar-recent-item>span{overflow:hidden}
+.sidebar-project-menu-toggle{touch-action:manipulation}
+
+@media(max-width:760px){
+  .sidebar-project-item{grid-template-columns:minmax(0,1fr) 36px;gap:4px}
+  .sidebar-project-menu-toggle{width:32px;height:36px}
+  .sidebar-project-menu{width:min(148px,calc(100vw - 40px));right:0}
+  .sidebar-recent-list{padding-bottom:6px}
+}
+
+@media(max-width:360px){
+  .sidebar-project-menu{width:min(140px,calc(100vw - 32px))}
+}
 .sidebar-bottom{display:grid;gap:8px;flex:0 0 auto;margin-top:auto}
 .bento-icon{width:30px;height:30px;border-radius:9px;background:#222d27;color:#6ee7b7;display:grid;place-items:center;margin-bottom:9px}
 .text-link{display:inline-flex;align-items:center;gap:7px;color:#6ee7b7;background:none;border:0;font-size:13px;font-weight:600;padding:0}
