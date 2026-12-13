@@ -208,7 +208,6 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
         </form>
         {!verificationStep && !isForgot && !isReset && !isSignup && <button type="button" className="forgot-password-link" onClick={() => navigate("forgot")}>Forgot password?</button>}
         {verificationStep && <button type="button" className="forgot-password-link" onClick={() => { setStep("form"); setError(""); }}>Back to sign up</button>}
-        <p className="entry-demo-disclaimer">Your password is handled securely by Supabase and is never stored by BriefReady.</p>
         {!verificationStep && !isReset && <div className="entry-auth-switch">{isForgot ? "Remembered your password?" : isSignup ? "Already have a workspace?" : "New to BriefReady?"}<button type="button" onClick={() => navigate(isForgot ? "login" : isSignup ? "login" : "signup")}>{isForgot || isSignup ? "Log in" : "Create an account"}</button></div>}
       </section>
     </main>
