@@ -51,7 +51,7 @@ function WorkflowPreview() {
   </div>;
 }
 
-function LandingPage({ navigate, onGuest }) {
+function LandingPage({ navigate }) {
   const workflow = [
     { icon: MessageCircle, number: "01", title: "Paste", copy: "Bring the client’s message into one clear workspace." },
     { icon: Sparkles, number: "02", title: "Analyse", copy: "See what’s confirmed, what needs a question and what’s missing." },
@@ -76,7 +76,6 @@ function LandingPage({ navigate, onGuest }) {
             <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Create your workspace</EntryButton>
             <EntryButton variant="quiet" onClick={() => navigate("login")}>Log in</EntryButton>
           </div>
-          <button className="entry-guest-link" type="button" onClick={onGuest}>Continue without an account</button>
           <div className="entry-hero-caption"><span className="entry-caption-line"/>A calmer start to every project.</div>
         </div>
         <WorkflowPreview/>
@@ -100,7 +99,7 @@ function LandingPage({ navigate, onGuest }) {
   </div>;
 }
 
-function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPasswordReset, onUpdatePassword, onGuest, authNotice, supabaseConfigured }) {
+function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPasswordReset, onUpdatePassword, authNotice, supabaseConfigured }) {
   const isSignup = mode === "signup";
   const isForgot = mode === "forgot";
   const isReset = mode === "reset-password";
@@ -213,7 +212,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
   </div>;
 }
 
-export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup, onRequestPasswordReset, onUpdatePassword, onGuest, authNotice = "", supabaseConfigured = false }) {
-  if (page === "landing") return <LandingPage navigate={navigate} onGuest={onGuest}/>;
-  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup} onRequestPasswordReset={onRequestPasswordReset} onUpdatePassword={onUpdatePassword} onGuest={onGuest} authNotice={authNotice} supabaseConfigured={supabaseConfigured}/>;
+export default function EntryExperience({ page, navigate, onAuthenticate, onVerifySignup, onRequestPasswordReset, onUpdatePassword, authNotice = "", supabaseConfigured = false }) {
+  if (page === "landing") return <LandingPage navigate={navigate}/>;
+  return <AuthPage mode={page} navigate={navigate} onAuthenticate={onAuthenticate} onVerifySignup={onVerifySignup} onRequestPasswordReset={onRequestPasswordReset} onUpdatePassword={onUpdatePassword} authNotice={authNotice} supabaseConfigured={supabaseConfigured}/>;
 }

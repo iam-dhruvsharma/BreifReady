@@ -24,7 +24,6 @@ import {
   Plus, Search, Settings, ShieldCheck, Sparkles, X
 } from "lucide-react";
 
-const PROJECTS_STORAGE_KEY = "briefready-projects";
 const SETTINGS_STORAGE_KEY = "briefready-settings";
 const ANALYSIS_STATUSES = ["Confirmed", "Unclear", "Missing"];
 const BRIEF_FORMAT_OPTIONS = ["Detailed", "Executive summary"];
@@ -92,25 +91,6 @@ I will provide the company logo, property photographs, property descriptions and
 
 Please share the project plan and let me know if any additional information is required before we proceed.`,
 };
-
-function buildGuestAnalysis(request) {
-  const text = request.trim();
-  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((item) => item.trim()).filter(Boolean);
-  const findings = sentences.slice(0, 8).map((sentence, index) => ({
-    id: `guest-finding-${index}`,
-    title: sentence.length > 90 ? `${sentence.slice(0, 87)}…` : sentence,
-    detail: "This detail was found in the original client message.",
-    status: "Confirmed",
-    evidence: sentence,
-  }));
-  if (!/\b(deadline|timeline|week|month|date|launch)\b/i.test(text)) {
-    findings.push({ id: "guest-missing-timeline", title: "Timeline or deadline", detail: "No delivery timeline was specified in the message.", status: "Missing", evidence: "" });
-  }
-  if (!/\b(budget|cost|price|£|₹|\$|€)\b/i.test(text)) {
-    findings.push({ id: "guest-missing-budget", title: "Budget or commercial details", detail: "No budget was specified in the message.", status: "Missing", evidence: "" });
-  }
-  return { findings, briefData: { ...EMPTY_BRIEF_DATA, description: text } };
-}
 
 function toUiFinding(item, index) {
   const status = String(item.status || "missing").toLowerCase();
@@ -698,15 +678,6 @@ function syncDocumentQuestions(html, questions, includeCustom, project = null) {
   return parsed.body.innerHTML;
 }
 
-function readSavedProjects() {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(PROJECTS_STORAGE_KEY) || "[]");
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
-  }
-}
-
 function readSavedSettings() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}");
@@ -732,10 +703,9 @@ function readSavedSettings() {
 
 function App() {
   const [page, setPage] = useState("landing");
-  const [projects, setProjects] = useState(readSavedProjects);
+  const [projects, setProjects] = useState([]);
   const [settings, setSettings] = useState(readSavedSettings);
   const [session, setSession] = useState(null);
-  const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authNotice, setAuthNotice] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -763,14 +733,12 @@ function App() {
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setSession(data.session || null);
-      if (data.session) setGuestMode(false);
       setAuthReady(true);
       if (data.session) setPage("dashboard");
     });
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession || null);
-      if (nextSession) setGuestMode(false);
       setAuthReady(true);
       if (event === "PASSWORD_RECOVERY") setPage("reset-password");
       else if (nextSession) setPage((current) => ["landing", "login", "signup"].includes(current) ? "dashboard" : current);
@@ -803,15 +771,6 @@ function App() {
       });
     return () => { cancelled = true; };
   }, [session?.user?.id]);
-
-  useEffect(() => {
-    if (session || guestMode) return;
-    try {
-      window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
-    } catch {
-      notify("This browser could not save your briefs locally.");
-    }
-  }, [projects, session, guestMode]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -998,28 +957,12 @@ function App() {
     return { message: "Password updated. Please sign in with your new password." };
   };
 
-  const enterGuestMode = () => {
-    setGuestMode(true);
-    setSession(null);
-    setProjects([]);
-    setActiveProject(null);
-    setPage("dashboard");
-  };
-
   const handleSignOut = async () => {
     if (supabase) await supabase.auth.signOut();
     setProjects([]);
-    setGuestMode(false);
     setActiveProject(null);
     setProfileMenuOpen(false);
     setAuthNotice("");
-    navigate("landing");
-  };
-
-  const exitDemo = () => {
-    setNotificationsOpen(false);
-    setProfileMenuOpen(false);
-    setActiveProject(null);
     navigate("landing");
   };
 
@@ -1074,34 +1017,11 @@ function App() {
     setAiWorkflow({ status: "idle", message: "" });
     let project;
     try {
-      if (!session && !guestMode) {
-        notify("Choose guest workspace or sign in before creating a brief.");
+      if (!session) {
+        notify("Please sign in before creating a brief.");
         return;
       }
-      if (guestMode) {
-        project = {
-          id: `guest-${Date.now()}`,
-          remote: false,
-          guest: true,
-          name: projectName.trim(),
-          client: clientName.trim() || "Client not specified",
-          status: "Draft",
-          updated: "Just now",
-          createdAt: now,
-          updatedAt: now,
-          progress: 0,
-          category: "Guest brief",
-          request: request.trim(),
-          analysis: null,
-          briefData: null,
-          initialDraft: null,
-          finalDraft: null,
-          deliverables: [],
-          questions: [],
-          analysisStatus: "pending",
-          briefStatus: "Draft",
-        };
-      } else if (activeProject?.remote && activeProject.request === request.trim()) {
+      if (activeProject?.remote && activeProject.request === request.trim()) {
         project = {
           ...activeProject,
           name: projectName.trim(),
@@ -1319,7 +1239,7 @@ function App() {
   const generateAiQuestions = async () => {
     const project = activeProject;
     if (!project?.remote || !session) {
-      notify("AI question generation requires a signed-in project. Guest questions can still be added manually.");
+      notify("AI question generation requires a signed-in project.");
       return;
     }
     setAiWorkflow({ status: "loading", message: "Generating clarification questions…" });
@@ -1350,8 +1270,7 @@ function App() {
       return;
     }
     if (!project.remote || !session) {
-      setAiWorkflow({ status: "local", message: "Guest mode uses local analysis and manual brief editing; no AI provider was called." });
-      openFinalBrief();
+      notify("Generating a project brief requires a signed-in project.");
       return;
     }
     setAiWorkflow({ status: "loading", message: "Applying client answers and generating the brief…" });
@@ -1453,7 +1372,7 @@ function App() {
       date: formatProjectDate(project),
     })), [projects]);
   const unreadNotifications = notificationItems.filter((item) => !readNotificationIds.includes(item.id)).length;
-  const profileName = guestMode ? "Guest workspace" : session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || "Workspace member";
+  const profileName = session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || "Workspace member";
   const profileInitial = profileName.slice(0, 1).toUpperCase();
 
   const pageTitle = {
@@ -1475,7 +1394,6 @@ function App() {
       onVerifySignup={handleVerifySignup}
       onRequestPasswordReset={handleRequestPasswordReset}
       onUpdatePassword={handleUpdatePassword}
-      onGuest={enterGuestMode}
       authNotice={authNotice}
       supabaseConfigured={isSupabaseConfigured}
     />;
@@ -1542,7 +1460,7 @@ function App() {
           <div className="profile-menu-wrap">
             <button className="profile-row" type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-label="Workspace account menu" title="Workspace account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu">
               <div className="profile-avatar">{profileInitial}</div>
-              <div className="profile-copy"><strong>{profileName}</strong><span>{guestMode ? "Sign in to save briefs" : session?.user?.email || "Signed-in workspace"}</span></div>
+              <div className="profile-copy"><strong>{profileName}</strong><span>{session?.user?.email || "Signed-in workspace"}</span></div>
               <MoreHorizontal size={18} className="muted-icon"/>
             </button>
             {profileMenuOpen && <div className="profile-menu" role="menu">
@@ -1852,19 +1770,14 @@ function AnalysisResults({ project, onBack, onInitialDraft, onAnalysisResult, on
           if (cancelled) return;
           updateStatus({ status: "error", findings: [], message: error.message || "The analysis request failed." });
         });
-    } else if (project?.guest) {
-      const localResult = buildGuestAnalysis(project.request);
-      const providerNotice = "Local guest analysis heuristic — this is not AI inference.";
-      setAnalysis({ status: "complete", findings: localResult.findings, providerNotice });
-      onAnalysisResult(project.id, localResult.findings, localResult.briefData, [], { provider: "local_guest", notice: { text: providerNotice } });
     } else {
-      updateStatus({ status: "error", findings: [], message: "This project is neither a signed-in backend project nor a guest project. Reopen it from My Briefs or create it again." });
+      updateStatus({ status: "error", findings: [], message: "This project is not connected to the signed-in workspace. Reopen it from My Briefs or create it again." });
     }
 
     return () => {
       cancelled = true;
     };
-  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.aiProvider, project?.analysis, project?.guest, project?.id, project?.remote, project?.request]);
+  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.aiProvider, project?.analysis, project?.id, project?.remote, project?.request]);
 
   const counts = ANALYSIS_STATUSES.map((status) => ({
     status,

@@ -79,11 +79,10 @@
 .entry-auth-form>.entry-button{margin-top:3px}
 .password-input-wrap{position:relative;display:block}.password-input-wrap input{padding-right:44px!important}.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:7px;background:transparent;color:#9aa99e;cursor:pointer}.password-toggle:hover{color:#d8e8dc;background:rgba(255,255,255,.06)}
 .entry-auth-error{font-size:13px}
-.entry-auth-message{margin:0;color:#7ee2b3;font-size:13px;line-height:1.5}.forgot-password-link,.entry-guest-link,.entry-footer-guest{border:0;background:none;color:#72dbae;cursor:pointer;font:inherit}.forgot-password-link{justify-self:end;margin-top:-6px;font-size:13px}.forgot-password-link:hover,.entry-guest-link:hover,.entry-footer-guest:hover{text-decoration:underline}
+.entry-auth-message{margin:0;color:#7ee2b3;font-size:13px;line-height:1.5}.forgot-password-link{border:0;background:none;color:#72dbae;cursor:pointer;font:inherit;justify-self:end;margin-top:-6px;font-size:13px}.forgot-password-link:hover{text-decoration:underline}
 .entry-demo-disclaimer{margin-top:15px;color:#a1ada6;font-size:12px;line-height:1.65}
 .entry-auth-switch{flex-wrap:wrap;gap:5px 7px;margin-top:20px;padding-top:17px;color:#c0cbc3;font-size:15px;line-height:1.5}
 .entry-auth-switch button{color:#78e0b2;font-size:16px;font-weight:600}
-.entry-guest-link{align-self:flex-start;margin-top:15px;padding:0;font-size:13px;color:#8fe6be}.entry-footer-guest{font-size:11px;color:#79ddb0}
 .entry-auth-aside>p{color:#b1bbb4;font-size:15px;line-height:1.75}
 .entry-auth-aside-note strong{font-size:13px}
 .entry-auth-aside-note small{color:#a1ada6;font-size:12px;line-height:1.5}
