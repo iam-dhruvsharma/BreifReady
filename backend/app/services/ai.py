@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Sequence
 from typing import Any, Literal, Protocol, runtime_checkable
@@ -13,6 +14,9 @@ from app.config import Settings
 from app.llm.engine import LLMEngine
 from app.schemas.ai import ClarificationAnswer, ClarificationQuestion, ProviderUsed
 from app.schemas.projects import BriefInput, ChecklistItem, Finding
+
+logger = logging.getLogger(__name__)
+
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:[a-zA-Z0-9_-]+)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL)
@@ -30,37 +34,115 @@ _UNCLEAR_HINTS = (
     "or ",
 )
 
-_ANALYZE_SYSTEM_PROMPT = (
-    "You extract software project requirements from a client request. "
-    "Respond ONLY with valid JSON matching: "
-    '{"items": [{"description": string, "status": "confirmed" | "unclear" | "missing", '
-    '"source_quote": string | null}]}. '
-    "Every confirmed or unclear item MUST include an exact verbatim substring source_quote "
-    "from the original request. Missing items MUST have source_quote set to null."
-)
+_ANALYZE_SYSTEM_PROMPT = """
+You are BriefReady, an expert project-request analyst. Analyse the COMPLETE original request as one
+connected piece of communication. Do not merely split it into sentences or extract isolated phrases.
+Understand the relationships between goals, users, features, deliverables, constraints, dependencies,
+responsibilities, timing, and acceptance expectations.
 
-_CLARIFY_SYSTEM_PROMPT = (
-    "You generate concise clarification questions for unclear or missing project requirements. "
-    "Respond ONLY with valid JSON matching: "
-    '{"questions": [{"id": string, "question": string, "target": string | null, '
-    '"status": "unclear" | "missing"}]}.'
-)
+Return ONLY valid JSON in exactly this shape:
+{"items":[{"description":"...","status":"confirmed|unclear|missing","source_quote":"... or null"}]}
 
-_APPLY_CLARIFY_SYSTEM_PROMPT = (
-    "You update project requirements using user clarification answers. "
-    "Respond ONLY with valid JSON matching: "
-    '{"items": [{"description": string, "status": "confirmed" | "unclear" | "missing", '
-    '"source_quote": string | null}], "clarification_notes": [string]}. '
-    "Every confirmed or unclear item MUST retain an exact verbatim substring source_quote "
-    "from the original request; items without a verbatim quote in the original request MUST "
-    "keep status 'missing' with source_quote set to null."
-)
+CLASSIFICATION RULES
+1. confirmed: A concrete requirement explicitly stated by the client. Keep it faithful; do not add
+   details, interpretations, or assumptions. source_quote must be an exact, contiguous substring
+   copied verbatim from the original request.
+2. unclear: Something is mentioned but its meaning, scope, quantity, quality, priority, owner, or
+   expected outcome is ambiguous or underspecified. This includes vague words such as "modern",
+   "simple", "user-friendly", "fast", "secure", "high quality", "ASAP", "soon", and "etc." Explain
+   precisely what decision remains unclear. Include an exact contiguous source_quote from the request.
+3. missing: An important decision needed to plan or deliver THIS particular project is not stated at
+   all. Decide relevance from the request's context; do not mechanically demand every possible
+   project field. Examples may include target users, platform, key workflows, content ownership,
+   integrations, budget, deadline, responsibilities, constraints, or acceptance criteria—but include
+   only those that genuinely matter to this request. source_quote MUST be null.
 
-_BRIEF_SYSTEM_PROMPT = (
-    "You write concise, actionable project briefs from requirements and clarifications. "
-    "Respond ONLY with valid JSON matching: "
-    '{"body": string, "checklist": [{"text": string, "checked": boolean}]}.'
-)
+CONTRADICTIONS
+- Compare requirements across the entire request, not only within individual sentences.
+- Detect statements that conflict in scope, functionality, platform, timing, budget, priority, or other
+  constraints.
+- Represent each contradiction as status "unclear". Describe both conflicting expectations and why
+  they cannot both be satisfied as written. Use an exact contiguous quote spanning the relevant
+  wording where possible. Never invent a quote.
+- Do not call a mere detail or trade-off a contradiction unless the statements genuinely conflict.
+
+ANALYSIS QUALITY
+- Read the entire request before producing findings. Resolve references such as "it", "this feature",
+  "same as above", and dependencies using surrounding context.
+- Break requirements into useful, atomic findings, but preserve relationships and dependencies.
+- Do not duplicate the same issue in different wording.
+- Do not mark an unstated assumption as confirmed.
+- Do not label every absent detail as missing; prioritize decisions that block estimation, design,
+  implementation, or agreement.
+- Avoid generic findings like "scope, timeline and acceptance criteria are missing" unless each is
+  genuinely relevant and independently absent.
+- Return findings across the full request, not just the first few sentences.
+- If the request is genuinely complete, return an empty items array rather than inventing problems.
+
+SOURCE QUOTE CONTRACT
+- For confirmed and unclear: source_quote must be an exact, verbatim, contiguous substring of the
+  original request, preserving spelling and wording. Do not paraphrase, correct, or combine separated
+  excerpts. It may include a longer contiguous span when needed to show a contradiction.
+- For missing: source_quote must be null.
+- Return only the JSON object; no Markdown fences, commentary, or <think> text.
+""".strip()
+
+_CLARIFY_SYSTEM_PROMPT = """
+You are BriefReady's client-question writer. Generate concise, specific questions that resolve the
+actual open issues in the COMPLETE original project request.
+
+Return ONLY valid JSON in exactly this shape:
+{"questions":[{"id":"q1","question":"...","target":"... or null","status":"unclear|missing"}]}
+
+INSTRUCTIONS
+- Use the original request AND every supplied finding. Do not generate questions from a generic
+  checklist or ask only about deadlines.
+- Ask questions for important missing decisions and ambiguous/vague wording.
+- For contradictions, explicitly identify the two conflicting expectations in the question and ask
+  the client which option should take priority, or how they should be reconciled.
+- Each question must clearly relate to a specific original phrase, requirement, omission, or finding.
+- Ask one decision per question. Prefer practical wording a freelancer can copy and send to a client.
+- Do not ask about information already clearly answered in the original request or findings.
+- Do not ask questions for confirmed findings.
+- Prioritise questions that block scope, estimation, design, implementation, or acceptance. Remove
+  repetitive or low-value questions. Return at most 12 questions.
+- "target" should identify the exact finding or topic the question resolves. Use null only if no
+  concise target can be provided.
+- Use status "unclear" for ambiguous wording or contradictions; use "missing" for information absent
+  from the request.
+- If there are no meaningful open issues, return {"questions":[]}.
+- Return only the JSON object; no Markdown fences or commentary.
+""".strip()
+
+_APPLY_CLARIFY_SYSTEM_PROMPT = """
+You update project findings using the client's clarification answers.
+Return ONLY valid JSON:
+{"items":[{"description":"...","status":"confirmed|unclear|missing","source_quote":"... or null"}],
+ "clarification_notes":["..."]}
+
+Use the original request, existing findings, and answers together. Resolve only the issues that an
+answer actually addresses. Keep unresolved or partially answered issues unclear/missing. Re-check
+contradictions after applying answers. Never turn an answer into a source_quote: confirmed and
+unclear source_quote values must remain exact contiguous substrings of the ORIGINAL request.
+Items that are based solely on new clarification information and have no exact quote in the original
+request must remain status "missing" with source_quote null; preserve the new information in
+clarification_notes. Do not invent facts or silently choose between conflicting answers.
+Return concise, non-duplicated findings and only valid JSON.
+""".strip()
+
+_BRIEF_SYSTEM_PROMPT = """
+You create a clear, actionable project brief from the supplied original request, findings, and
+clarification notes. Use confirmed information as requirements. Clearly label unresolved unclear or
+missing decisions as "To be confirmed". Never present assumptions, suggestions, or unanswered
+questions as agreed requirements. Preserve contradictions as unresolved until the client answers.
+Do not add features, deadlines, budgets, platforms, or responsibilities that were not confirmed.
+Create a practical checklist based on confirmed deliverables and separately worded confirmation
+tasks for unresolved decisions. Do not mark any checklist item checked unless the input explicitly
+confirms it is complete.
+Return ONLY valid JSON:
+{"body":"string","checklist":[{"text":"string","checked":false}]}
+""".strip()
+
 
 
 class AIWorkflowError(RuntimeError):
@@ -203,6 +285,35 @@ def _ground_findings_list(raw_items: Any, original_request: str, *, allow_empty:
     return findings
 
 
+
+def _log_ai_fallback(operation: str, error: Exception) -> None:
+    """Log a safe diagnostic summary; never log prompts, credentials, or raw responses."""
+    message = str(error).lower()
+    http_match = re.search(r"\\bhttp\\s+(\\d{3})\\b", message)
+    if "timed out" in message:
+        category = "timeout"
+    elif http_match:
+        category = f"http_status_{http_match.group(1)}"
+    elif "could not reach" in message:
+        category = "connection_unreachable"
+    elif "invalid json" in message or "not valid json" in message:
+        category = "invalid_json_response"
+    elif "did not contain generated text" in message:
+        category = "response_missing_generated_text"
+    elif "not ready" in message or "not configured" in message:
+        category = "remote_engine_not_ready"
+    elif isinstance(error, (ValueError, ValidationError)):
+        category = "output_validation_error"
+    else:
+        category = "unclassified_error"
+
+    logger.warning(
+        "AI fallback activated | operation=%s | category=%s | exception_type=%s",
+        operation,
+        category,
+        type(error).__name__,
+    )
+
 def _sanitize_fallback_reason(error: Exception) -> str:
     message = str(error).strip()
     if not message:
@@ -256,6 +367,7 @@ class AIWorkflowService:
                 fallback_reason=None,
             )
         except Exception as error:
+            _log_ai_fallback("analyze_requirements", error)
             if not self._ai_fallback_to_mock:
                 raise AIWorkflowError(_sanitize_fallback_reason(error)) from error
             return RequirementsAnalysisResult(
@@ -315,6 +427,7 @@ class AIWorkflowService:
                 fallback_reason=None,
             )
         except Exception as error:
+            _log_ai_fallback("generate_clarifications", error)
             if not self._ai_fallback_to_mock:
                 raise AIWorkflowError(_sanitize_fallback_reason(error)) from error
             return ClarificationsResult(
@@ -358,6 +471,7 @@ class AIWorkflowService:
                 fallback_reason=None,
             )
         except Exception as error:
+            _log_ai_fallback("apply_clarifications", error)
             if not self._ai_fallback_to_mock:
                 raise AIWorkflowError(_sanitize_fallback_reason(error)) from error
             items, notes = self._fallback_apply_clarifications(findings, answers, original_request)
@@ -413,6 +527,7 @@ class AIWorkflowService:
                 fallback_reason=None,
             )
         except Exception as error:
+            _log_ai_fallback("generate_brief", error)
             if not self._ai_fallback_to_mock:
                 raise AIWorkflowError(_sanitize_fallback_reason(error)) from error
             return BriefGenerationResult(
@@ -428,39 +543,25 @@ class AIWorkflowService:
 
     @staticmethod
     def _extract_clauses(original_request: str, *, limit: int = 8) -> list[str]:
-        clauses: list[str] = []
-        for raw_part in _SENTENCE_SPLIT_RE.split(original_request.strip()):
-            cleaned = raw_part.strip()
-            if len(cleaned) >= 4 and cleaned in original_request and cleaned not in clauses:
-                clauses.append(cleaned)
-            if len(clauses) >= limit:
-                break
-        if not clauses and original_request.strip():
-            clauses.append(original_request.strip()[:500])
-        return clauses
+        """Legacy helper retained for compatibility; returns the whole request, not sentence fragments."""
+        cleaned = original_request.strip()
+        return [cleaned[:5000]] if cleaned else []
 
     @classmethod
     def _fallback_analyze_requirements(cls, original_request: str) -> list[Finding]:
-        clauses = cls._extract_clauses(original_request, limit=8)
-        items: list[Finding] = []
-        for clause in clauses:
-            lowered = clause.lower()
-            is_unclear = any(hint in lowered for hint in _UNCLEAR_HINTS) or "?" in clause
-            items.append(
-                Finding(
-                    description=clause[:2000],
-                    status="unclear" if is_unclear else "confirmed",
-                    source_quote=clause[:6000],
-                )
-            )
-        items.append(
+        """Do not pretend sentence splitting is semantic analysis when the model is unavailable."""
+        if not original_request.strip():
+            return []
+        return [
             Finding(
-                description="Scope boundaries, target timeline, and acceptance criteria",
+                description=(
+                    "Contextual AI analysis could not be completed. Re-run the analysis when the "
+                    "AI service is available; requirements have not been independently verified."
+                ),
                 status="missing",
                 source_quote=None,
             )
-        )
-        return items[:200]
+        ]
 
     @classmethod
     def _fallback_generate_clarifications(
