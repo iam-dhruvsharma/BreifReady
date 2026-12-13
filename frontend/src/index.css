@@ -668,6 +668,10 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 .document-save-state.is-saved:before{animation:save-confirm .28s ease-out}
 @keyframes save-confirm{50%{transform:scale(1.35);box-shadow:0 0 0 4px rgba(16,185,129,.1)}}
 .document-save-state button{transition:background-color .2s ease,border-color .2s ease,color .2s ease,transform .2s ease}
+.document-save-state .save-change-button.is-saving{border-color:rgba(250,204,121,.38);background:rgba(250,204,121,.08);color:#f7d58d;cursor:wait}
+.document-save-state .save-change-button.is-saved{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.14);color:#b7f4d6;animation:save-button-confirm .32s ease-out}
+.document-save-state .save-change-button.is-error,.document-save-state.has-error:before{border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.08);color:#fca5a5}
+@keyframes save-button-confirm{50%{transform:translateY(-1px) scale(1.04)}}
 
 .settings-section,.help-card,.help-faq{
   transition:transform .26s cubic-bezier(.2,.75,.25,1),box-shadow .26s,border-color .26s,background-color .26s;

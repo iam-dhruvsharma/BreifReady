@@ -1837,8 +1837,15 @@ function ProjectOverview({ project, requirements, questionCount, onAnalyze, onQu
 function EditableDocument({ html, onSave, ariaLabel }) {
   const editorRef = useRef(null);
   const timerRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
   const isDirtyRef = useRef(false);
   const [dirty, setDirty] = useState(false);
+  const [saveState, setSaveState] = useState("idle");
+
+  useEffect(() => () => {
+    window.clearTimeout(timerRef.current);
+    window.clearTimeout(feedbackTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (editorRef.current && !isDirtyRef.current) {
@@ -1856,21 +1863,50 @@ function EditableDocument({ html, onSave, ariaLabel }) {
     return sanitizeDocumentHtml(clone.innerHTML);
   };
 
-  const save = () => {
+  const showSavedFeedback = () => {
+    setSaveState("saved");
+    window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => setSaveState("idle"), 2200);
+  };
+
+  const save = async () => {
     window.clearTimeout(timerRef.current);
-    if (!editorRef.current || !isDirtyRef.current) return;
+    if (!editorRef.current) return;
+    if (!isDirtyRef.current) {
+      showSavedFeedback();
+      return;
+    }
     const nextHtml = serialize();
+    setSaveState("saving");
     isDirtyRef.current = false;
     setDirty(false);
-    onSave(nextHtml);
+    try {
+      await onSave(nextHtml);
+      showSavedFeedback();
+    } catch (error) {
+      isDirtyRef.current = true;
+      setDirty(true);
+      setSaveState("error");
+    }
   };
 
   const handleInput = () => {
     isDirtyRef.current = true;
     setDirty(true);
+    setSaveState("idle");
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(save, 500);
   };
+
+  const saveMessage = saveState === "saving"
+    ? "Saving changes…"
+    : saveState === "saved"
+      ? "Changes saved."
+      : saveState === "error"
+        ? "Couldn’t save changes."
+        : dirty
+          ? "Saving edits…"
+          : "Edits save automatically on this device.";
 
   return <>
     <article
@@ -1886,7 +1922,7 @@ function EditableDocument({ html, onSave, ariaLabel }) {
       onBlur={save}
       dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(html) }}
     />
-    <div className={`document-save-state ${dirty ? "is-saving" : "is-saved"}`} aria-live="polite"><span>{dirty ? "Saving edits…" : "Edits save automatically on this device."}</span><button type="button" onClick={save}>Save changes</button></div>
+    <div className={`document-save-state ${saveState === "saving" || dirty ? "is-saving" : "is-saved"} ${saveState === "error" ? "has-error" : ""}`} aria-live="polite"><span>{saveMessage}</span><button className={`save-change-button is-${saveState}`} type="button" onClick={save} disabled={saveState === "saving"}>{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Try again" : "Save changes"}</button></div>
   </>;
 }
 
