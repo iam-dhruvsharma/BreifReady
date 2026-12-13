@@ -220,7 +220,7 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 .library-empty{margin-top:18px}
 .brief-page-actions{display:flex;flex-wrap:wrap;gap:8px}
 .request-meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
-.request-meta-grid label{display:grid;gap:7px;color:#cdd4ce;font-size:9px}
+.request-meta-grid label{display:grid;gap:7px;color:#cdd4ce;font-size:9px}.request-meta-grid .project-name-label>span:first-child{display:block;min-height:34px;line-height:normal}
 .request-meta-grid input{width:100%;min-width:0;border:1px solid rgba(255,255,255,.11);border-radius:9px;background:rgba(0,0,0,.25);color:#e7ece8;padding:11px 12px;font-size:10px}
 .request-meta-grid input::placeholder{color:#59635c}
 .optional-label{margin-left:5px;color:#737e76;font:600 7px var(--mono);letter-spacing:.1em}
@@ -506,6 +506,7 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 }
 
 /* Quiet page transitions and small dashboard reveals. */
+.page-transition-stage{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;flex:1}
 .page-transition{min-width:0;animation:page-enter .38s cubic-bezier(.2,.75,.25,1) both}
 .page-transition-dashboard{animation:none}
 @keyframes page-enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
@@ -1055,6 +1056,7 @@ html[data-theme="light"] .aurora-background{display:none}
 html[data-theme="light"] .app-shell{background:#f3f6f3}
 html[data-theme="light"] .app-shell .main-area{background:#f3f6f3}
 html[data-theme="light"] .app-shell .topbar{background:rgba(243,246,243,.9)}
+.page-heading-no-eyebrow h1{margin-top:0}
 @media(prefers-reduced-motion:reduce){
   .aurora-background__glow{animation:none;will-change:auto;background-position:50% 50%,50% 50%}
 }

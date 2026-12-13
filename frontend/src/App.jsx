@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import EntryExperience from "./EntryExperience.jsx";
 import { applySignupAuthStateEvent, createSignupFlow } from "./signupResponse.js";
 import { AuroraBackground } from "./components/ui/aurora-background.jsx";
@@ -22,13 +23,33 @@ import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
   Bot, Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
   FileCheck2, FileText, FolderKanban, LayoutDashboard,
-  LoaderCircle, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+  LoaderCircle, LogOut, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
   Plus, Search, Send, Settings, ShieldCheck, Sparkles, X
 } from "lucide-react";
 
 const SETTINGS_STORAGE_KEY = "briefready-settings";
 const ANALYSIS_STATUSES = ["Confirmed", "Unclear", "Missing"];
 const BRIEF_FORMAT_OPTIONS = ["Detailed", "Executive summary"];
+const APP_PAGES = new Set([
+  "landing", "login", "signup", "forgot", "reset-password", "dashboard", "projects",
+  "create", "request", "overview", "analysis", "initialDraft", "questions", "client",
+  "brief", "settings", "help",
+]);
+const ENTRY_PAGES = new Set(["landing", "login", "signup", "forgot", "reset-password"]);
+const PUBLIC_PAGES = new Set(ENTRY_PAGES);
+
+function getInitialPage() {
+  const route = window.location.hash.slice(1);
+  if (APP_PAGES.has(route)) return route;
+  return new URLSearchParams(window.location.search).get("reset-password") === "1"
+    ? "reset-password"
+    : "landing";
+}
+
+function getPageFromLocation() {
+  const route = window.location.hash.slice(1);
+  return APP_PAGES.has(route) ? route : getInitialPage();
+}
 
 const EMPTY_BRIEF_DATA = {
   description: "", objectives: [], scope: [], deliverables: [], timeline: "", budget: "",
@@ -704,9 +725,11 @@ function readSavedSettings() {
 }
 
 function App() {
-  const [page, setPage] = useState("landing");
+  const [page, setPage] = useState(getInitialPage);
   const [projects, setProjects] = useState([]);
   const [settings, setSettings] = useState(readSavedSettings);
+  const systemPrefersReducedMotion = useReducedMotion();
+  const reducePageMotion = Boolean(systemPrefersReducedMotion || settings.reducedMotion);
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authNotice, setAuthNotice] = useState("");
@@ -729,7 +752,44 @@ function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [filter, setFilter] = useState("All");
   const signupFlowRef = useRef(null);
+  const previousPageRef = useRef(page);
   if (!signupFlowRef.current) signupFlowRef.current = createSignupFlow();
+
+  useEffect(() => {
+    const syncPageFromLocation = () => {
+      const nextPage = getPageFromLocation();
+      if (authReady && !session && !PUBLIC_PAGES.has(nextPage)) {
+        const url = `${window.location.pathname}${window.location.search}#login`;
+        window.history.replaceState({ ...window.history.state, briefReadyPage: "login" }, "", url);
+        previousPageRef.current = "login";
+        setPage("login");
+        return;
+      }
+      setPage(nextPage);
+    };
+    window.addEventListener("popstate", syncPageFromLocation);
+    window.addEventListener("hashchange", syncPageFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncPageFromLocation);
+      window.removeEventListener("hashchange", syncPageFromLocation);
+    };
+  }, [authReady, session]);
+
+  useEffect(() => {
+    if (!authReady || session || !APP_PAGES.has(page) || PUBLIC_PAGES.has(page)) return;
+    const url = `${window.location.pathname}${window.location.search}#login`;
+    window.history.replaceState({ ...window.history.state, briefReadyPage: "login" }, "", url);
+    previousPageRef.current = "login";
+    setPage("login");
+  }, [authReady, page, session]);
+
+  useEffect(() => {
+    if (previousPageRef.current === page) return;
+    previousPageRef.current = page;
+    if (!APP_PAGES.has(page) || window.location.hash.slice(1) === page) return;
+    const url = `${window.location.pathname}${window.location.search}#${page}`;
+    window.history.pushState({ ...window.history.state, briefReadyPage: page }, "", url);
+  }, [page]);
 
   useEffect(() => {
     if (!supabase) return undefined;
@@ -906,7 +966,7 @@ function App() {
   };
 
   const navigate = (next) => {
-    setPage(next);
+    if (APP_PAGES.has(next)) setPage(next);
     setMobileNav(false);
     setNotificationsOpen(false);
     setSidebarProjectMenuId(null);
@@ -1486,7 +1546,7 @@ function App() {
               <button role="menuitem" onClick={() => navigate("settings")}><Settings size={16}/><span>Workspace preferences</span></button>
               <button role="menuitem" onClick={() => navigate("help")}><CircleHelp size={16}/><span>Help Center</span></button>
               <div className="workspace-menu-divider"/>
-              <button role="menuitem" className="workspace-logout" onClick={handleSignOut}><ArrowLeft size={16}/><span>Sign out</span></button>
+              <button role="menuitem" className="workspace-logout" onClick={handleSignOut}><LogOut size={16}/><span>Log out</span></button>
             </div>}
           </div>
         </div>
@@ -1520,7 +1580,23 @@ function App() {
         </header>
 
         <div className="content-wrap">
-          <div key={page} className={`page-transition page-transition-${page}`}>
+          <div className="page-transition-stage">
+            <AnimatePresence initial={false} mode="sync">
+              <motion.div
+                key={page}
+                className={`page-transition page-transition-${page}`}
+                initial={reducePageMotion ? false : { clipPath: "circle(0% at 50% 50%)", opacity: 0.35, scale: 0.985 }}
+                animate={{ clipPath: reducePageMotion ? "none" : "circle(150% at 50% 50%)", opacity: 1, scale: 1 }}
+                exit={reducePageMotion ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.995 }}
+                transition={reducePageMotion
+                  ? { duration: 0 }
+                  : {
+                    clipPath: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+                    opacity: { duration: 0.34, ease: [0.22, 1, 0.36, 1] },
+                    scale: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+                  }}
+                style={{ gridArea: "1 / 1", minWidth: 0, willChange: reducePageMotion ? "auto" : "clip-path, opacity, transform" }}
+              >
           {page === "dashboard" && <Dashboard onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }}/>}
           {page === "projects" && <Projects projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject}/>}
           {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
@@ -1533,6 +1609,8 @@ function App() {
           {page === "brief" && <FinalBrief project={activeProject} requirements={activeProject?.initialDraft?.data?.requirements || requirements} questions={questions} deliverables={activeProject?.initialDraft?.data?.deliverables || deliverables} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
           {page === "help" && <HelpCenter onNavigate={navigate}/>}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </main>
@@ -1625,7 +1703,7 @@ function Eyebrow({ children, dot = false }) {
 }
 
 function PageHeading({ eyebrow, title, description, action }) {
-  return <div className="page-heading">
+  return <div className={`page-heading${eyebrow ? "" : " page-heading-no-eyebrow"}`}>
     <div>{eyebrow && <Eyebrow dot>{eyebrow}</Eyebrow>}<h1>{title}</h1><p>{description}</p></div>
     {action}
   </div>;
@@ -1705,10 +1783,10 @@ function HelpCenter({ onNavigate }) {
     ["How do I create my first brief?", "Open Create New Brief, name the project and paste the original client message. BriefReady keeps that message attached to the brief."],
     ["What does the analysis show?", "Analysis separates stated requirements from unclear or missing details. It uses only the project message and configured analysis service."],
     ["How do clarification questions work?", "Review generated questions, edit or add your own, then record the client's answers. Answered questions help determine whether a brief is ready."],
-    ["Where are projects stored?", "Projects and supported preferences are saved locally in this browser. Clearing browser data removes them."],
+    ["Where are projects stored?", "Projects created while signed in are saved to your account. Use Save questions or Save brief to persist clarification responses and final-brief changes; initial-draft edits stay in this session."],
   ];
   return <>
-    <PageHeading title={<>Help <em>Center.</em></>} description="Learn how to move from a client conversation to a clear, reviewable project brief."/>
+    <PageHeading eyebrow="SUPPORT" title={<>Help <em>Center.</em></>} description="Learn how to move from a client conversation to a clear, reviewable project brief."/>
     <section className="help-grid">
       <article className="surface-card help-card"><div className="help-icon"><MessageCircle size={18}/></div><Eyebrow>GET STARTED</Eyebrow><h2>Start with the conversation</h2><p>Use the original client message rather than a summary so important wording and missing details stay visible.</p><button type="button" onClick={() => onNavigate("request")}>Open the brief editor <ArrowRight size={14}/></button></article>
       <article className="surface-card help-card"><div className="help-icon"><Sparkles size={18}/></div><Eyebrow>REVIEW</Eyebrow><h2>Check every requirement</h2><p>Confirm stated details, resolve unclear items and keep missing information explicit until the client responds.</p><button type="button" onClick={() => onNavigate("projects")}>View your briefs <ArrowRight size={14}/></button></article>
@@ -1725,7 +1803,6 @@ function Dashboard({ onCreate }) {
   return <section className="dashboard-welcome">
     <div className="welcome-copy">
       <h1>Welcome to <em>BriefReady.</em></h1>
-      <p>Turn client conversations into clear requirements, useful questions and project briefs.</p>
       <Button onClick={onCreate} icon={Plus}>Create New Brief</Button>
     </div>
   </section>;
@@ -1798,7 +1875,7 @@ function RequestPage({ request, setRequest, name, setName, client, setClient, on
       <section className="surface-card brief-details-card">
         <div className="form-section-title"><span className="number-chip">01</span><div><strong>Project details</strong><small>Give this client request a name.</small></div></div>
         <div className="request-meta-grid">
-          <label>Project Name <span className="required">*</span><input required value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. E-commerce Website for a Clothing Brand"/></label>
+          <label className="project-name-label"><span>Project Name <span className="required">*</span></span><input required value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. E-commerce Website for a Clothing Brand"/></label>
           <label>Client Name <span className="optional-label">OPTIONAL</span><input value={client} onChange={e=>setClient(e.target.value)} placeholder="e.g. Maya Studios"/></label>
         </div>
       </section>
@@ -2047,7 +2124,7 @@ function InitialDraft({ project, onSave, onBack, onQuestions }) {
       eyebrow="STAGE 01 / INITIAL DRAFT"
       title="Initial Project Draft"
       description="An editable A4 draft from the original client message and completed requirement analysis. Clarification questions are included without client answers."
-      action={<span className="brief-status-indicator"><i/>Saved on this device</span>}
+      action={<span className="brief-status-indicator"><i/>Draft ready</span>}
     />
     {draftHtml ? <EditableDocument html={draftHtml} onSave={onSave} ariaLabel="Editable initial project draft"/> : <div className="surface-card analysis-state-card"><AlertCircle size={18}/><div><strong>No initial draft has been generated.</strong><p>Complete the requirement analysis, then generate the draft from Review Requirements.</p></div></div>}
     <div className="document-actions">

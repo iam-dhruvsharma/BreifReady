@@ -69,7 +69,7 @@ function LandingPage({ navigate }) {
     <main>
       <section className="entry-hero">
         <div className="entry-hero-copy">
-          <h1>Turn client conversations into <em>clear direction.</em></h1>
+          <h1>Turn client conversations into <em>clear directions.</em></h1>
           <p className="entry-hero-description">BriefReady helps you organise requirements, surface open questions and shape a project brief that stays true to what your client said.</p>
           <div className="entry-hero-actions">
             <EntryButton onClick={() => navigate("signup")} icon={ArrowRight}>Create your workspace</EntryButton>
@@ -206,7 +206,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onPrepareSig
         <p>{isSignup ? "Bring your client conversations, decisions and next steps into one calm workspace." : "Pick up where your conversations become clear, considered project briefs."}</p>
       </section>
       <section className="entry-auth-card" aria-labelledby="entry-auth-title">
-        <div className="entry-auth-card-heading">
+        <div className={`entry-auth-card-heading${isSignup ? " is-signup" : ""}`}>
           {!isSignup && <span className="entry-kicker">WELCOME BACK</span>}
           <h2 id="entry-auth-title">{verificationStep ? "Verify your email" : signupResultStep ? "Check your next step" : isForgot ? "Reset your password" : isReset ? "Choose a new password" : isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
           <p>{verificationStep ? `If signup can proceed, a verification code may have been sent to ${verificationEmail || email}.` : isForgot ? "We’ll send a secure reset link if the account exists." : isReset ? "Choose a password you have not used before." : isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
