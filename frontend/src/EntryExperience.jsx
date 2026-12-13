@@ -31,7 +31,6 @@ function WorkflowPreview() {
     <article className="entry-preview-card">
       <header className="entry-preview-header">
         <div className="entry-preview-brand"><EntryMark/><span>brief<span className="entry-brand-light">ready</span></span></div>
-        <span className="entry-preview-tag"><i/> WORKFLOW PREVIEW</span>
       </header>
       <div className="entry-preview-intro">
         <span className="entry-kicker">FROM CONVERSATION TO CLARITY</span>
