@@ -7,9 +7,7 @@ import "./entry.css";
 
 function EntryMark() {
   return <span className="entry-mark" aria-hidden="true">
-    <svg viewBox="0 0 24 24" width="19" height="19" fill="none">
-      <path d="M8 4.5a3.5 3.5 0 1 0 0 7h8a3.5 3.5 0 1 0-3.5-3.5v8a3.5 3.5 0 1 0 3.5-3.5H8a3.5 3.5 0 1 0 3.5 3.5v-8A3.5 3.5 0 1 0 8 11.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
-    </svg>
+    <img src="/briefready-logo.jpg" alt="" />
   </span>;
 }
 

@@ -4,6 +4,12 @@
 
 The production frontend's `VITE_API_URL` points to the [BriefReady API on Render](https://briefready-backend-79s2.onrender.com).
 
+## Brand identity
+
+BriefReady uses the supplied document-and-checklist mark as its visual identity across the browser tab, authentication screens, workspace navigation, and client-facing clarification view.
+
+![BriefReady logo](frontend/public/briefready-logo.jpg)
+
 ## Start here
 
 BriefReady turns a client's original message into a structured project workspace. It keeps the source request attached to the project, stores confirmed and unresolved requirements, and lets the team save an editable brief and checklist.

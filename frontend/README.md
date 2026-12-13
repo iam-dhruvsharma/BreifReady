@@ -17,4 +17,4 @@ The frontend uses Supabase Auth for the session and sends that access token to F
 
 ## AI workflows
 
-Analysis, clarification generation and resolution, and brief generation use the authenticated FastAPI project workflow. Provider metadata is displayed so mock engine or fallback responses are not presented as real AI inference. Guest mode remains local-only and clearly identifies its heuristic analysis as non-AI. Generated brief content and checklist items remain editable before the existing save action persists them.
+Analysis, clarification generation and resolution, and brief generation use the authenticated FastAPI project workflow. Provider metadata is displayed so mock engine or fallback responses are not presented as real AI inference. Generated brief content and checklist items remain editable before the existing save action persists them.

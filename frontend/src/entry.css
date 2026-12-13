@@ -10,7 +10,7 @@
 .entry-atmosphere span{width:300px;height:300px;bottom:-190px;right:25%;background:rgba(66,145,111,.1);animation-delay:-4s}
 .entry-nav,.entry-auth-nav{width:min(1190px,calc(100% - 64px));height:78px;margin:auto;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.07);animation:entry-rise .7s both}
 .entry-brand{display:inline-flex;align-items:center;gap:10px;border:0;padding:0;background:none;color:#edf4ef;font-size:18px;letter-spacing:-.055em;font-weight:650;cursor:pointer}
-.entry-mark{width:32px;height:32px;border:1px solid rgba(16,185,129,.34);border-radius:10px;display:inline-grid;place-items:center;background:linear-gradient(145deg,rgba(16,185,129,.17),rgba(16,185,129,.035));color:#70e3b6;box-shadow:0 0 24px rgba(16,185,129,.1)}
+.entry-mark{width:32px;height:32px;border:1px solid rgba(16,185,129,.34);border-radius:10px;display:inline-grid;place-items:center;overflow:hidden;background:#0b0a10;box-shadow:0 0 24px rgba(16,185,129,.1)}.entry-mark img{width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit}
 .entry-brand-light{font-weight:350;color:#a5b0a8}
 .entry-nav-links{display:flex;align-items:center;gap:30px}
 .entry-nav-links a,.entry-back-home{border:0;background:none;color:#9ca69f;font-size:14px;transition:color .2s ease,transform .2s ease;cursor:pointer}
