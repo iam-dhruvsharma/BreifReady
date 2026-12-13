@@ -1474,7 +1474,7 @@ function Eyebrow({ children, dot = false }) {
 
 function PageHeading({ eyebrow, title, description, action }) {
   return <div className="page-heading">
-    <div><Eyebrow dot>{eyebrow}</Eyebrow><h1>{title}</h1><p>{description}</p></div>
+    <div>{eyebrow && <Eyebrow dot>{eyebrow}</Eyebrow>}<h1>{title}</h1><p>{description}</p></div>
     {action}
   </div>;
 }
@@ -1641,7 +1641,7 @@ function RequestPage({ request, setRequest, name, setName, client, setClient, on
 
   return <div className="form-page brief-form-page">
     <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to workspace</button>
-    <PageHeading eyebrow="CREATE NEW BRIEF" title="Create a New Brief" description="Turn your client's message into a clear, structured project brief."/>
+    <PageHeading title="Create a New Brief" description="Turn your client's message into a clear, structured project brief."/>
     <form className="new-brief-form" onSubmit={onAnalyze}>
       <section className="surface-card brief-details-card">
         <div className="form-section-title"><span className="number-chip">01</span><div><strong>Project details</strong><small>Give this client request a name.</small></div></div>
