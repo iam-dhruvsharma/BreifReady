@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EntryExperience from "./EntryExperience.jsx";
+import { applySignupAuthStateEvent, createSignupFlow } from "./signupResponse.js";
 import { AuroraBackground } from "./components/ui/aurora-background.jsx";
 import { isSupabaseConfigured, supabase } from "./lib/supabase.js";
 import {
@@ -726,23 +727,28 @@ function App() {
   const [aiWorkflow, setAiWorkflow] = useState({ status: "idle", message: "" });
   const [mobileNav, setMobileNav] = useState(false);
   const [filter, setFilter] = useState("All");
+  const signupFlowRef = useRef(null);
+  if (!signupFlowRef.current) signupFlowRef.current = createSignupFlow();
 
   useEffect(() => {
     if (!supabase) return undefined;
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
+      if (!mounted || signupFlowRef.current?.shouldSuppressAuthStateEvents()) return;
       setSession(data.session || null);
       setAuthReady(true);
       if (data.session) setPage("dashboard");
     });
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      if (!mounted) return;
-      setSession(nextSession || null);
-      setAuthReady(true);
-      if (event === "PASSWORD_RECOVERY") setPage("reset-password");
-      else if (nextSession) setPage((current) => ["landing", "login", "signup"].includes(current) ? "dashboard" : current);
-      else setPage("landing");
+      applySignupAuthStateEvent({
+        event,
+        nextSession,
+        mounted,
+        signupFlow: signupFlowRef.current,
+        setSession,
+        setAuthReady,
+        setPage,
+      });
     });
     return () => {
       mounted = false;
@@ -913,22 +919,29 @@ function App() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !recognizedDomains.has(domain)) {
       return { error: "Please enter a valid email from a recognized provider (for example, Gmail or Yahoo)." };
     }
-    const result = mode === "signup"
-      ? await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { data: { full_name: name.trim() }, emailRedirectTo: window.location.origin },
-        })
-      : await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (result.error) return { error: result.error.message };
-    if (mode === "signup" && result.data.user?.identities?.length === 0) {
-      return { error: "An account already exists for this email. Please log in instead." };
+    if (mode === "signup") {
+      const signupResponse = await signupFlowRef.current.submit({
+        auth: supabase.auth,
+        email,
+        name,
+        password,
+        redirectTo: window.location.origin,
+      });
+      setSession(null);
+      setAuthNotice(signupResponse.message);
+      return signupResponse;
     }
+    if (signupFlowRef.current.isSignupOperationPending()) {
+      return { error: "A signup attempt is still finishing. Please wait and try signing in again." };
+    }
+    const result = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (result.error) return { error: result.error.message };
     if (!result.data.session) {
       const message = "Check your email to confirm your account, then return here to sign in.";
       setAuthNotice(message);
       return { message, requiresVerification: true, email: email.trim() };
     }
+    signupFlowRef.current.releaseAuthStateEvents();
     setSession(result.data.session);
     setPage("dashboard");
     return {};
@@ -936,10 +949,14 @@ function App() {
 
   const handleVerifySignup = async ({ email, token }) => {
     if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: "signup" });
-    if (error) return { error: "Invalid or expired verification code. Please request a new email and try again." };
-    setAuthNotice("Email confirmed. Your workspace is ready.");
-    return { message: "Email confirmed. You can now continue to your workspace." };
+    const result = await signupFlowRef.current.verify({ auth: supabase.auth, email, token });
+    if (result.message) setAuthNotice("Email confirmed. Your workspace is ready.");
+    return result;
+  };
+
+  const handlePrepareSignupVerification = async () => {
+    if (!supabase) return false;
+    return await signupFlowRef.current.prepareVerification(supabase.auth);
   };
 
   const handleRequestPasswordReset = async (email) => {
@@ -1392,6 +1409,7 @@ function App() {
       navigate={navigate}
       onAuthenticate={handleAuthenticate}
       onVerifySignup={handleVerifySignup}
+      onPrepareSignupVerification={handlePrepareSignupVerification}
       onRequestPasswordReset={handleRequestPasswordReset}
       onUpdatePassword={handleUpdatePassword}
       authNotice={authNotice}
