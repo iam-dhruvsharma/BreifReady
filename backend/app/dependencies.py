@@ -20,6 +20,9 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
 def get_llm_engine(request: Request) -> LLMEngine:
     """Return the configured LLM inference engine from app state."""
     return request.app.state.llm_engine

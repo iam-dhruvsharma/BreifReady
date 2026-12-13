@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import Settings, validate_supabase_config
 from app.llm.engine import LLMEngine, build_llm_engine
 from app.routers.ai import router as ai_router
+from app.routers.assistant import router as assistant_router
 from app.routers.health import router as health_router
 from app.routers.projects import router as projects_router
 from app.services.ai import AIWorkflowServiceProtocol
@@ -70,6 +71,7 @@ def create_app(
     application.include_router(health_router)
     application.include_router(projects_router)
     application.include_router(ai_router)
+    application.include_router(assistant_router)
     return application
 
 

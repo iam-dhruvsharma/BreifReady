@@ -71,6 +71,19 @@ Clarification questions are the collaboration stage between analysis and approva
 
 The production deployment uses Vercel for the React frontend, Render for the FastAPI API, and Supabase for authentication and project data. The current production analysis service is not configured, so analysis results may remain pending while the original request stays available.
 
+### Briefly workspace helper
+
+The workspace includes a small authenticated **Briefly** helper in the lower-right corner. It can
+answer questions about the open page, summarize the current brief context, and suggest what to
+clarify next. It is intentionally separate from the project-analysis workflow: it does not write to
+the database, change a brief, or replace the existing Qwen/LoRA analysis routes. The backend sends
+only the short conversation and page context to Gemini, and the API key stays server-side in the
+Render environment (`GEMINI_API_KEY`).
+
+If the key is not configured yet, the helper remains safely disabled and the rest of BriefReady
+continues to work normally. See [`backend/README.md`](backend/README.md#briefly-workspace-helper) for
+the environment variables and endpoint details.
+
 ### Repository map
 
 - `frontend/` contains the React application and production build configuration.

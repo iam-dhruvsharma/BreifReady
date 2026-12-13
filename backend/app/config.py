@@ -77,6 +77,11 @@ class Settings:
     ai_timeout_seconds: float = 60.0
     ai_concurrency_limit: int = 1
     ai_fallback_to_mock: bool = True
+    # Optional Gemini-powered workspace helper. This key must stay server-side.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_timeout_seconds: float = 30.0
+    gemini_max_output_tokens: int = 512
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -119,4 +124,8 @@ class Settings:
             ai_timeout_seconds=_parse_float(os.getenv("AI_TIMEOUT_SECONDS"), 60.0, minimum=1.0),
             ai_concurrency_limit=_parse_int(os.getenv("AI_CONCURRENCY_LIMIT"), 1, minimum=1),
             ai_fallback_to_mock=_parse_bool(os.getenv("AI_FALLBACK_TO_MOCK"), True),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
+            gemini_timeout_seconds=_parse_float(os.getenv("GEMINI_TIMEOUT_SECONDS"), 30.0, minimum=1.0),
+            gemini_max_output_tokens=_parse_int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS"), 512, minimum=64),
         )

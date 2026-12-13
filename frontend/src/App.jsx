@@ -16,13 +16,14 @@ import {
   saveRequirements,
   saveBrief as saveRemoteBrief,
   saveClarifications,
+  askAssistant,
 } from "./projectApi.js";
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, Bell,
-  Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
+  Bot, Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
   FileCheck2, FileText, FolderKanban, LayoutDashboard,
   LoaderCircle, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
-  Plus, Search, Settings, ShieldCheck, Sparkles, X
+  Plus, Search, Send, Settings, ShieldCheck, Sparkles, X
 } from "lucide-react";
 
 const SETTINGS_STORAGE_KEY = "briefready-settings";
@@ -1535,9 +1536,81 @@ function App() {
           </div>
         </div>
       </main>
+      <BriefReadyAssistant page={page} project={activeProject} requirements={requirements} questions={questions} />
       {toast && <div className="toast"><Check size={16}/>{toast}</div>}
     </div>
   );
+}
+
+function BriefReadyAssistant({ page, project, requirements, questions }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [messages, setMessages] = useState([
+    { role: "assistant", content: "Hey — I’m Briefly. Ask me about this workspace, your brief, or what to clarify next." },
+  ]);
+  const messagesEndRef = useRef(null);
+  const context = useMemo(() => ({
+    page,
+    project_name: project?.name || "",
+    client_request: project?.request || "",
+    requirements: (requirements || []).map((item) => `${item.status}: ${item.title}`).slice(0, 30),
+    questions: (questions || []).map((item) => item.text).filter(Boolean).slice(0, 20),
+  }), [page, project?.name, project?.request, requirements, questions]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
+
+  const sendMessage = async (value = draft) => {
+    const text = value.trim();
+    if (!text || loading) return;
+    const nextMessages = [...messages, { role: "user", content: text }];
+    setMessages(nextMessages);
+    setDraft("");
+    setLoading(true);
+    try {
+      const response = await askAssistant(nextMessages.slice(-12), context);
+      setMessages((current) => [...current, { role: "assistant", content: response.message }]);
+    } catch (error) {
+      setMessages((current) => [...current, {
+        role: "assistant",
+        content: error.status === 503
+          ? "I’m almost ready — Gemini still needs to be connected for this deployment."
+          : (error.message || "I couldn’t reach the helper right now. Please try again."),
+      }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return <>
+    {open && <section className="assistant-panel" role="dialog" aria-label="Briefly workspace helper">
+      <div className="assistant-panel-head">
+        <div className="assistant-title"><span className="assistant-avatar"><Bot size={16}/></span><span><strong>Briefly</strong><small>Workspace helper</small></span></div>
+        <button className="assistant-close" type="button" onClick={() => setOpen(false)} aria-label="Close helper"><X size={16}/></button>
+      </div>
+      <div className="assistant-messages" aria-live="polite">
+        {messages.map((message, index) => <div className={`assistant-message assistant-message-${message.role}`} key={`${message.role}-${index}`}>
+          {message.content}
+        </div>)}
+        {loading && <div className="assistant-message assistant-message-assistant assistant-thinking"><span/><span/><span/></div>}
+        <div ref={messagesEndRef}/>
+      </div>
+      {messages.length === 1 && <div className="assistant-prompts">
+        <button type="button" onClick={() => sendMessage("What should I clarify next?")}>What should I clarify?</button>
+        <button type="button" onClick={() => sendMessage("How does BriefReady help me?")}>How does this work?</button>
+      </div>}
+      <form className="assistant-composer" onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder="Ask Briefly anything…" rows={1} aria-label="Ask Briefly" />
+        <button type="submit" disabled={!draft.trim() || loading} aria-label="Send message"><Send size={15}/></button>
+      </form>
+      <p className="assistant-note">Gemini helper · Don’t share passwords or API keys.</p>
+    </section>}
+    <button className={`assistant-launcher${open ? " is-open" : ""}`} type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? "Close Briefly helper" : "Open Briefly helper"} aria-expanded={open}>
+      <span className="assistant-launcher-icon">{open ? <X size={18}/> : <Sparkles size={18}/>}</span><span>Briefly</span>
+    </button>
+  </>;
 }
 
 function BrandLogo() {

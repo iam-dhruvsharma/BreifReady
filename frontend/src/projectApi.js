@@ -100,5 +100,10 @@ export async function saveClarifications(projectId, questions) {
   return data;
 }
 
+export const askAssistant = (messages, context = {}) => request("/assistant/chat", {
+  method: "POST",
+  body: JSON.stringify({ messages, context }),
+});
+
 export { API_BASE_URL };
 

@@ -46,6 +46,10 @@ All configuration variables are documented in [`.env.example`](.env.example):
 | `AI_TIMEOUT_SECONDS` | `60` | Remote inference HTTP timeout (`>= 1.0`). |
 | `AI_CONCURRENCY_LIMIT` | `1` | Max concurrent inference requests (`>= 1`). |
 | `AI_FALLBACK_TO_MOCK` | `true` | Fall back deterministically to mock output on AI error, timeout, or invalid output. |
+| `GEMINI_API_KEY` | `""` | Optional server-side key for the authenticated Briefly workspace helper. Never expose it in the frontend. |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name used by the Briefly helper. |
+| `GEMINI_TIMEOUT_SECONDS` | `30` | Timeout for a helper request to Gemini. |
+| `GEMINI_MAX_OUTPUT_TOKENS` | `512` | Maximum response length for the helper. |
 
 ## API Endpoints
 
@@ -203,6 +207,17 @@ When `AI_FALLBACK_TO_MOCK=false`, AI failures return sanitized structured detail
 * `503` (`ai_disabled` / `ai_unavailable`)
 * `504` (`ai_timeout`)
 * `502` (`ai_invalid_output` / `ai_validation_failed`)
+
+### Briefly workspace helper
+
+`POST /assistant/chat` powers the small authenticated helper shown in the frontend. It accepts a
+short message history plus the current page/project context and forwards the request to Gemini's
+`generateContent` API. The conversation is not persisted in Supabase, and the route requires a
+Supabase bearer token just like the project routes.
+
+To enable it on Render, add `GEMINI_API_KEY` to the current backend service environment and redeploy.
+The frontend does not need a Gemini key. Until the variable is configured, the endpoint returns a
+clear `503` response and the helper explains that it is waiting for the deployment configuration.
 
 ## Running Tests
 
