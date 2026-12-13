@@ -213,6 +213,12 @@ function backendProjectToUi(project) {
   const requirements = Array.isArray(project.requirements) ? project.requirements : [];
   const savedBrief = project.project_briefs || null;
   const savedClarifications = project.project_clarifications?.questions;
+  const legacyOverview = "No project overview was returned by the available analysis.";
+  const savedBody = typeof savedBrief?.body === "string" ? savedBrief.body : "";
+  const fallbackOverview = projectOverviewFallback({ request: project.original_request });
+  const repairedBody = savedBody.includes(legacyOverview) && fallbackOverview
+    ? savedBody.replaceAll(legacyOverview, fallbackOverview)
+    : savedBody;
   return {
     id: project.id,
     remote: true,
@@ -227,8 +233,8 @@ function backendProjectToUi(project) {
     request: project.original_request,
     analysis: requirements.length ? requirements.map(toUiFinding) : null,
     briefData: null,
-    initialDraft: savedBrief?.body ? { html: savedBrief.body, createdAt: project.created_at } : null,
-    finalDraft: savedBrief?.body ? { html: savedBrief.body, createdAt: project.created_at } : null,
+    initialDraft: repairedBody ? { html: repairedBody, createdAt: project.created_at } : null,
+    finalDraft: repairedBody ? { html: repairedBody, createdAt: project.created_at } : null,
     deliverables: Array.isArray(savedBrief?.checklist)
       ? savedBrief.checklist.map((item, index) => ({ id: `saved-${index}`, title: item.text || "", completed: Boolean(item.checked), source: "custom" }))
       : [],
