@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EntryExperience from "./EntryExperience.jsx";
 import { applySignupAuthStateEvent, createSignupFlow } from "./signupResponse.js";
+import { questionsForAnalysisStart } from "./questionState.js";
 import { AuroraBackground } from "./components/ui/aurora-background.jsx";
 import { isSupabaseConfigured, supabase } from "./lib/supabase.js";
 import {
@@ -912,6 +913,16 @@ function App() {
     setSidebarProjectMenuId(null);
   };
 
+  const startNewProject = () => {
+    setActiveProject(null);
+    setRequest("");
+    setProjectName("");
+    setClientName("");
+    setQuestions([]);
+    setAiWorkflow({ status: "idle", message: "" });
+    navigate("request");
+  };
+
   const handleAuthenticate = async ({ mode, name, email, password }) => {
     setAuthNotice("");
     if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
@@ -1074,7 +1085,8 @@ function App() {
     }
     setActiveProject(project);
     setProjects((old) => [project, ...old.filter((item) => item.id !== project.id)]);
-    setQuestions((old) => activeProject ? old.filter((question) => question.source !== "analysis") : []);
+    const sameProject = Boolean(activeProject?.remote && activeProject.request === request.trim());
+    setQuestions((old) => questionsForAnalysisStart(old, { sameProject }));
     navigate("analysis");
   };
 
@@ -1436,7 +1448,7 @@ function App() {
           <div className="nav-label">WORKSPACE</div>
           <nav className="side-nav" aria-label="Workspace navigation">
           {navItems.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-item ${page === id || (id === "projects" && ["create","overview","analysis","initialDraft","questions","client","brief"].includes(page)) ? "active" : ""}`} onClick={() => navigate(id === "request" ? "request" : id)} aria-label={label} title={label} aria-current={page === id ? "page" : undefined}>
+            <button key={id} className={`nav-item ${page === id || (id === "projects" && ["create","overview","analysis","initialDraft","questions","client","brief"].includes(page)) ? "active" : ""}`} onClick={() => id === "request" ? startNewProject() : navigate(id)} aria-label={label} title={label} aria-current={page === id ? "page" : undefined}>
               <Icon size={17} aria-hidden="true"/><span>{label}</span>
             </button>
           ))}
@@ -1521,8 +1533,8 @@ function App() {
 
         <div className="content-wrap">
           <div key={page} className={`page-transition page-transition-${page}`}>
-          {page === "dashboard" && <Dashboard onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }}/>}
-          {page === "projects" && <Projects projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject}/>}
+          {page === "dashboard" && <Dashboard onCreate={startNewProject}/>}
+          {page === "projects" && <Projects projects={projects} onCreate={startNewProject} onOpen={openProject}/>}
           {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onExample={(example) => { setProjectName(example.projectName); setClientName(example.clientName); setRequest(example.request); }} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
