@@ -31,6 +31,84 @@ const EMPTY_BRIEF_DATA = {
   resources: [], constraints: [], targetAudience: "", platform: "", technicalRequirements: [],
 };
 
+const VAGUE_EXAMPLE = {
+  projectName: "Business Website Development",
+  clientName: "Rahul Mehta",
+  request: "Hi, I need a website for my business. I want it to look modern and professional, something that attracts customers. It should have information about my business and the services we provide. Maybe include some contact options too. I need it done soon, preferably within a few weeks. Let me know what you can do and how much it would cost.",
+};
+
+const DETAILED_EXAMPLE = {
+  projectName: "UrbanNest Real Estate Website",
+  clientName: "Ananya Kapoor",
+  request: `Hello, I am looking to develop a professional website for my real estate agency, UrbanNest Properties. The main purpose of the website is to showcase our available residential and commercial properties and help potential buyers and tenants contact our team.
+
+Here are the project requirements:
+
+1. Website Structure
+- Home page with a banner, featured properties and an introduction to our agency.
+- About Us page describing our company and team.
+- Property Listings page displaying available properties.
+- Individual Property Details pages with images, descriptions, pricing and location.
+- Contact Us page with a contact form, phone number, email and office address.
+
+2. Functional Requirements
+- Users should be able to search properties by location, property type and price range.
+- Each property should have an image gallery.
+- Users should be able to submit enquiries through a contact form.
+- The website should be responsive and work properly on mobile, tablet and desktop.
+- Our team should be able to add, edit and remove property listings through an admin panel.
+
+3. Design Preferences
+I prefer a clean, modern and minimal design. The primary colours should be navy blue, white and light grey. The website should look professional and easy to navigate. I will share our logo and a few reference websites before the design stage.
+
+4. Deliverables
+- Complete responsive website.
+- Home, About Us, Property Listings, Property Details and Contact pages.
+- Property search and filtering functionality.
+- Admin panel for property management.
+- Contact enquiry form.
+- Basic on-page SEO setup.
+- Testing across major browsers and mobile devices.
+- Final source code and deployment to our hosting account.
+
+5. Timeline
+The project should begin on 5 January 2027.
+- First design draft: 12 January 2027.
+- Functional website prototype: 25 January 2027.
+- Testing and revisions: 26–30 January 2027.
+- Final delivery: 5 February 2027.
+
+6. Budget and Payment
+The total project budget is ₹45,000.
+- 30% advance payment before work begins.
+- 40% after approval of the functional prototype.
+- 30% after final delivery and handover.
+
+7. Additional Information
+I will provide the company logo, property photographs, property descriptions and hosting credentials. The website should be developed using a technology stack that is suitable for future expansion. Please suggest the technology stack before development begins.
+
+Please share the project plan and let me know if any additional information is required before we proceed.`,
+};
+
+function buildGuestAnalysis(request) {
+  const text = request.trim();
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((item) => item.trim()).filter(Boolean);
+  const findings = sentences.slice(0, 8).map((sentence, index) => ({
+    id: `guest-finding-${index}`,
+    title: sentence.length > 90 ? `${sentence.slice(0, 87)}…` : sentence,
+    detail: "This detail was found in the original client message.",
+    status: "Confirmed",
+    evidence: sentence,
+  }));
+  if (!/\b(deadline|timeline|week|month|date|launch)\b/i.test(text)) {
+    findings.push({ id: "guest-missing-timeline", title: "Timeline or deadline", detail: "No delivery timeline was specified in the message.", status: "Missing", evidence: "" });
+  }
+  if (!/\b(budget|cost|price|£|₹|\$|€)\b/i.test(text)) {
+    findings.push({ id: "guest-missing-budget", title: "Budget or commercial details", detail: "No budget was specified in the message.", status: "Missing", evidence: "" });
+  }
+  return { findings, briefData: { ...EMPTY_BRIEF_DATA, description: text } };
+}
+
 function toUiFinding(item, index) {
   const status = String(item.status || "missing").toLowerCase();
   return {
@@ -73,7 +151,7 @@ function backendProjectToUi(project) {
     progress: 0,
     category: "Saved brief",
     request: project.original_request,
-    analysis: requirements.map(toUiFinding),
+    analysis: requirements.length ? requirements.map(toUiFinding) : null,
     briefData: null,
     initialDraft: savedBrief?.body ? { html: savedBrief.body, createdAt: project.created_at } : null,
     finalDraft: savedBrief?.body ? { html: savedBrief.body, createdAt: project.created_at } : null,
@@ -625,6 +703,7 @@ function App() {
   const [projects, setProjects] = useState(readSavedProjects);
   const [settings, setSettings] = useState(readSavedSettings);
   const [session, setSession] = useState(null);
+  const [guestMode, setGuestMode] = useState(false);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [authNotice, setAuthNotice] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -651,14 +730,17 @@ function App() {
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       setSession(data.session || null);
+      if (data.session) setGuestMode(false);
       setAuthReady(true);
       if (data.session) setPage("dashboard");
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
       setSession(nextSession || null);
+      if (nextSession) setGuestMode(false);
       setAuthReady(true);
-      if (nextSession) setPage((current) => ["landing", "login", "signup"].includes(current) ? "dashboard" : current);
+      if (event === "PASSWORD_RECOVERY") setPage("reset-password");
+      else if (nextSession) setPage((current) => ["landing", "login", "signup"].includes(current) ? "dashboard" : current);
       else setPage("landing");
     });
     return () => {
@@ -690,13 +772,13 @@ function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
-    if (session) return;
+    if (session || guestMode) return;
     try {
       window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
     } catch {
       notify("This browser could not save your briefs locally.");
     }
-  }, [projects, session]);
+  }, [projects, session, guestMode]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -834,6 +916,11 @@ function App() {
   const handleAuthenticate = async ({ mode, name, email, password }) => {
     setAuthNotice("");
     if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
+    const domain = email.trim().toLowerCase().split("@")[1] || "";
+    const recognizedDomains = new Set(["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "proton.me", "protonmail.com", "live.com", "aol.com", "zoho.com", "yandex.com"]);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !recognizedDomains.has(domain)) {
+      return { error: "Please enter a valid email from a recognized provider (for example, Gmail or Yahoo)." };
+    }
     const result = mode === "signup"
       ? await supabase.auth.signUp({
           email: email.trim(),
@@ -842,19 +929,54 @@ function App() {
         })
       : await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (result.error) return { error: result.error.message };
+    if (mode === "signup" && result.data.user?.identities?.length === 0) {
+      return { error: "An account already exists for this email. Please log in instead." };
+    }
     if (!result.data.session) {
       const message = "Check your email to confirm your account, then return here to sign in.";
       setAuthNotice(message);
-      return { message };
+      return { message, requiresVerification: true, email: email.trim() };
     }
     setSession(result.data.session);
     setPage("dashboard");
     return {};
   };
 
+  const handleVerifySignup = async ({ email, token }) => {
+    if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: "signup" });
+    if (error) return { error: "Invalid or expired verification code. Please request a new email and try again." };
+    setAuthNotice("Email confirmed. Your workspace is ready.");
+    return { message: "Email confirmed. You can now continue to your workspace." };
+  };
+
+  const handleRequestPasswordReset = async (email) => {
+    if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/?reset-password=1` });
+    if (error) return { error: error.message };
+    return { message: "If an account exists for that email, a password reset link has been sent." };
+  };
+
+  const handleUpdatePassword = async (password) => {
+    if (!supabase) return { error: "Authentication is not configured for this deployment yet." };
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { error: error.message };
+    setPage("login");
+    return { message: "Password updated. Please sign in with your new password." };
+  };
+
+  const enterGuestMode = () => {
+    setGuestMode(true);
+    setSession(null);
+    setProjects([]);
+    setActiveProject(null);
+    setPage("dashboard");
+  };
+
   const handleSignOut = async () => {
     if (supabase) await supabase.auth.signOut();
     setProjects([]);
+    setGuestMode(false);
     setActiveProject(null);
     setProfileMenuOpen(false);
     setAuthNotice("");
@@ -917,7 +1039,34 @@ function App() {
     const now = new Date().toISOString();
     let project;
     try {
-      if (activeProject?.remote && activeProject.request === request.trim()) {
+      if (!session && !guestMode) {
+        notify("Choose guest workspace or sign in before creating a brief.");
+        return;
+      }
+      if (guestMode) {
+        project = {
+          id: `guest-${Date.now()}`,
+          remote: false,
+          guest: true,
+          name: projectName.trim(),
+          client: clientName.trim() || "Client not specified",
+          status: "Draft",
+          updated: "Just now",
+          createdAt: now,
+          updatedAt: now,
+          progress: 0,
+          category: "Guest brief",
+          request: request.trim(),
+          analysis: null,
+          briefData: null,
+          initialDraft: null,
+          finalDraft: null,
+          deliverables: [],
+          questions: [],
+          analysisStatus: "pending",
+          briefStatus: "Draft",
+        };
+      } else if (activeProject?.remote && activeProject.request === request.trim()) {
         project = {
           ...activeProject,
           name: projectName.trim(),
@@ -1088,6 +1237,10 @@ function App() {
 
   const saveBrief = async (projectId) => {
     const project = activeProject?.id === projectId ? activeProject : projects.find((item) => item.id === projectId);
+    if (!session) {
+      notify("Create an account or sign in to save this brief and checklist.");
+      return;
+    }
     const updatedAt = new Date().toISOString();
     const body = project?.finalDraft?.html || (project ? createFinalDraftHtml(project, project.analysis || [], questions, project.deliverables || []) : "");
     const checklist = (project?.deliverables || [])
@@ -1106,6 +1259,23 @@ function App() {
       notify(project?.remote ? "Brief and checklist saved to your workspace." : "Brief marked ready for review.");
     } catch (error) {
       notify(error.message || "The brief could not be saved.");
+    }
+  };
+
+  const saveQuestions = async (projectId) => {
+    if (!session) {
+      notify("Create an account or sign in to save questions and client responses.");
+      return;
+    }
+    if (questions.some((question) => !question.text?.trim())) {
+      notify("Fill in or remove blank questions before saving.");
+      return;
+    }
+    try {
+      await saveClarifications(projectId, questions);
+      notify("Questions and responses saved to your workspace.");
+    } catch (error) {
+      notify(error.message || "Questions could not be saved.");
     }
   };
 
@@ -1143,7 +1313,7 @@ function App() {
       date: formatProjectDate(project),
     })), [projects]);
   const unreadNotifications = notificationItems.filter((item) => !readNotificationIds.includes(item.id)).length;
-  const profileName = session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || "Workspace member";
+  const profileName = guestMode ? "Guest workspace" : session?.user?.user_metadata?.full_name || session?.user?.email?.split("@")[0] || "Workspace member";
   const profileInitial = profileName.slice(0, 1).toUpperCase();
 
   const pageTitle = {
@@ -1157,11 +1327,15 @@ function App() {
     return <div className="entry-page entry-auth-page"><div className="entry-auth-card"><p>Loading your workspace…</p></div></div>;
   }
 
-  if (["landing", "login", "signup"].includes(page)) {
+  if (["landing", "login", "signup", "forgot", "reset-password"].includes(page)) {
     return <EntryExperience
       page={page}
       navigate={navigate}
       onAuthenticate={handleAuthenticate}
+      onVerifySignup={handleVerifySignup}
+      onRequestPasswordReset={handleRequestPasswordReset}
+      onUpdatePassword={handleUpdatePassword}
+      onGuest={enterGuestMode}
       authNotice={authNotice}
       supabaseConfigured={isSupabaseConfigured}
     />;
@@ -1228,7 +1402,7 @@ function App() {
           <div className="profile-menu-wrap">
             <button className="profile-row" type="button" onClick={() => setProfileMenuOpen((open) => !open)} aria-label="Workspace account menu" title="Workspace account menu" aria-expanded={profileMenuOpen} aria-haspopup="menu">
               <div className="profile-avatar">{profileInitial}</div>
-              <div className="profile-copy"><strong>{profileName}</strong><span>{session?.user?.email || "Signed-in workspace"}</span></div>
+              <div className="profile-copy"><strong>{profileName}</strong><span>{guestMode ? "Sign in to save briefs" : session?.user?.email || "Signed-in workspace"}</span></div>
               <MoreHorizontal size={18} className="muted-icon"/>
             </button>
             {profileMenuOpen && <div className="profile-menu" role="menu">
@@ -1273,17 +1447,17 @@ function App() {
           {page === "dashboard" && <Dashboard onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }}/>}
           {page === "projects" && <Projects projects={projects} onCreate={() => { setActiveProject(null); setRequest(""); setProjectName(""); setClientName(""); setQuestions([]); navigate("request"); }} onOpen={openProject}/>}
           {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
-          {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
+          {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onExample={(example) => { setProjectName(example.projectName); setClientName(example.clientName); setRequest(example.request); }} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onInitialDraft={generateInitialDraft} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
           {page === "initialDraft" && <InitialDraft project={activeProject} onSave={(html) => saveEditableDocument("initialDraft", html)} onBack={() => navigate("analysis")} onQuestions={() => navigate("questions")}/>}
-          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onBrief={openFinalBrief}/>}
+          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} onBrief={openFinalBrief}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
           {page === "brief" && <FinalBrief project={activeProject} requirements={activeProject?.initialDraft?.data?.requirements || requirements} questions={questions} deliverables={activeProject?.initialDraft?.data?.deliverables || deliverables} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
           {page === "help" && <HelpCenter onNavigate={navigate}/>}
           </div>
-          <footer className="footer"><span>BRIEFREADY <span className="footer-sep">/</span> CLARITY BEFORE YOU CREATE</span><span>Built for better project conversations <span className="emerald">✳</span></span></footer>
+          <footer className="footer"><span>BRIEFREADY</span></footer>
         </div>
       </main>
       {toast && <div className="toast"><Check size={16}/>{toast}</div>}
@@ -1462,8 +1636,9 @@ function CreateProject({ onSubmit, name, setName, client, setClient, onCancel })
   </div>;
 }
 
-function RequestPage({ request, setRequest, name, setName, client, setClient, onAnalyze, onBack }) {
+function RequestPage({ request, setRequest, name, setName, client, setClient, onExample, onAnalyze, onBack }) {
   const characters = request.length;
+  const [examplesOpen, setExamplesOpen] = useState(false);
 
   return <div className="form-page brief-form-page">
     <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to workspace</button>
@@ -1485,6 +1660,15 @@ function RequestPage({ request, setRequest, name, setName, client, setClient, on
         <textarea id="client-request" required value={request} onChange={e=>setRequest(e.target.value)} placeholder="Paste your client's message here... Include all the details they shared, even if they're unclear or incomplete." rows={12} aria-describedby="request-help request-count"/>
         <div className="editor-footer" id="request-count"><span>{characters.toLocaleString()} characters</span><span>{request.trim().split(/\s+/).filter(Boolean).length} words</span></div>
         <p className="request-help" id="request-help">Don't worry about organising the message. BriefReady will identify the important details for you.</p>
+        <div className="example-input">
+          <button className="example-toggle" type="button" onClick={() => setExamplesOpen((open) => !open)} aria-expanded={examplesOpen}>
+            <Sparkles size={13}/> Try an Example <ChevronDown size={13} className={`example-chevron${examplesOpen ? " is-expanded" : ""}`}/>
+          </button>
+          {examplesOpen && <div className="example-options">
+            <button type="button" className="example-option" onClick={() => onExample(VAGUE_EXAMPLE)}><strong>Try a Vague Example</strong><span>Business website request</span></button>
+            <button type="button" className="example-option" onClick={() => onExample(DETAILED_EXAMPLE)}><strong>Try a Detailed Example</strong><span>UrbanNest real estate website</span></button>
+          </div>}
+        </div>
         <div className="brief-submit-row">
           <span className="submit-hint"><ShieldCheck size={14}/> Your original message stays attached to this brief.</span>
           <Button type="submit" icon={Sparkles} disabled={!request.trim()}>Analyse Request</Button>
@@ -1526,6 +1710,10 @@ function AnalysisResults({ project, onBack, onInitialDraft, onAnalysisResult, on
           if (cancelled) return;
           updateStatus({ status: "error", findings: [], message: error.message || "The analysis request failed." });
         });
+    } else if (!ANALYSIS_API_URL && project?.guest) {
+      const localResult = buildGuestAnalysis(project.request);
+      setAnalysis({ status: "complete", findings: localResult.findings });
+      onAnalysisResult(project.id, localResult.findings, localResult.briefData);
     } else if (!ANALYSIS_API_URL) {
       updateStatus({ status: "pending", findings: [] });
     } else {
@@ -1572,7 +1760,7 @@ function AnalysisResults({ project, onBack, onInitialDraft, onAnalysisResult, on
       cancelled = true;
       controller.abort();
     };
-  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.id, project?.name, project?.remote, project?.request]);
+  }, [attempt, onAnalysisResult, onAnalysisStatus, project?.analysis, project?.client, project?.guest, project?.id, project?.name, project?.remote, project?.request]);
 
   const counts = ANALYSIS_STATUSES.map((status) => ({
     status,
@@ -1723,7 +1911,7 @@ function InitialDraft({ project, onSave, onBack, onQuestions }) {
 
 const QUESTION_CATEGORIES = ["Timeline", "Budget", "Design", "Functionality", "Content", "Technical Requirements"];
 
-function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief }) {
+function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief, onSave }) {
   const answeredCount = questions.filter((question) => getQuestionStatus(question) === "Answered").length;
   const pendingCount = questions.filter((question) => getQuestionStatus(question) === "Pending").length;
   const furtherClarificationCount = questions.filter((question) => getQuestionStatus(question) === "Needs Further Clarification").length;
@@ -1809,6 +1997,7 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
     </section>
     <div className="question-actions">
       <Button variant="outline" onClick={onBack} icon={ArrowLeft}>{project?.initialDraft ? "Back to Initial Draft" : "Back to Analysis"}</Button>
+      <Button variant="outline" onClick={onSave} icon={Check}>Save questions</Button>
       <Button onClick={onBrief} icon={ArrowRight}>Generate Project Brief</Button>
     </div>
   </>;
