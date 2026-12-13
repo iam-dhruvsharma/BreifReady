@@ -1605,7 +1605,6 @@ function BriefReadyAssistant({ page, project, requirements, questions }) {
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendMessage(); } }} placeholder="Ask Briefly anything…" rows={1} aria-label="Ask Briefly" />
         <button type="submit" disabled={!draft.trim() || loading} aria-label="Send message"><Send size={15}/></button>
       </form>
-      <p className="assistant-note">Gemini helper · Don’t share passwords or API keys.</p>
     </section>}
     <button className={`assistant-launcher${open ? " is-open" : ""}`} type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? "Close Briefly helper" : "Open Briefly helper"} aria-expanded={open}>
       <span className="assistant-launcher-icon">{open ? <X size={18}/> : <Sparkles size={18}/>}</span><span>Briefly</span>
