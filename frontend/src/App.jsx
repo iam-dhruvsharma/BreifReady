@@ -1421,7 +1421,7 @@ function App() {
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open menu" aria-expanded={mobileNav} aria-controls="app-sidebar"><Menu size={19}/></button>
-            <span className="breadcrumb">Workspace</span><span className="crumb-slash">/</span><span className="breadcrumb-current">{pageTitle}</span>
+            <span className="breadcrumb">Workspace</span>{page !== "request" && <><span className="crumb-slash">/</span><span className="breadcrumb-current">{pageTitle}</span></>}
           </div>
           <div className="topbar-actions">
             <div className="notification-wrap">
