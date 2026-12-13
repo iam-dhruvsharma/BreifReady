@@ -190,7 +190,7 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
       </section>
       <section className="entry-auth-card" aria-labelledby="entry-auth-title">
         <div className="entry-auth-card-heading">
-          <span className="entry-kicker">{isSignup ? "START YOUR WORKSPACE" : "WELCOME BACK"}</span>
+          {!isSignup && <span className="entry-kicker">WELCOME BACK</span>}
           <h2 id="entry-auth-title">{verificationStep ? "Verify your email" : isForgot ? "Reset your password" : isReset ? "Choose a new password" : isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
           <p>{verificationStep ? `We sent a code to ${verificationEmail || email}.` : isForgot ? "We’ll send a secure reset link if the account exists." : isReset ? "Choose a password you have not used before." : isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
         </div>
