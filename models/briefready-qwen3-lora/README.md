@@ -11,200 +11,104 @@ tags:
 - unsloth
 ---
 
-# Model Card for Model ID
-
-<!-- Provide a quick summary of what the model is/does. -->
-
-
-
-## Model Details
-
-### Model Description
-
-<!-- Provide a longer summary of what this model is. -->
-
-
-
-- **Developed by:** [More Information Needed]
-- **Funded by [optional]:** [More Information Needed]
-- **Shared by [optional]:** [More Information Needed]
-- **Model type:** [More Information Needed]
-- **Language(s) (NLP):** [More Information Needed]
-- **License:** [More Information Needed]
-- **Finetuned from model [optional]:** [More Information Needed]
-
-### Model Sources [optional]
-
-<!-- Provide the basic links for the model. -->
-
-- **Repository:** [More Information Needed]
-- **Paper [optional]:** [More Information Needed]
-- **Demo [optional]:** [More Information Needed]
-
-## Uses
-
-<!-- Address questions around how the model is intended to be used, including the foreseeable users of the model and those affected by the model. -->
-
-### Direct Use
-
-<!-- This section is for the model use without fine-tuning or plugging into a larger ecosystem/app. -->
-
-[More Information Needed]
-
-### Downstream Use [optional]
-
-<!-- This section is for the model use when fine-tuned for a task, or when plugged into a larger ecosystem/app -->
-
-[More Information Needed]
-
-### Out-of-Scope Use
-
-<!-- This section addresses misuse, malicious use, and uses that the model will not work well for. -->
-
-[More Information Needed]
-
-## Bias, Risks, and Limitations
-
-<!-- This section is meant to convey both technical and sociotechnical limitations. -->
-
-[More Information Needed]
-
-### Recommendations
-
-<!-- This section is meant to convey recommendations with respect to the bias, risk, and technical limitations. -->
-
-Users (both direct and downstream) should be made aware of the risks, biases and limitations of the model. More information needed for further recommendations.
-
-## How to Get Started with the Model
-
-Use the code below to get started with the model.
-
-[More Information Needed]
-
-## Training Details
-
-### Training Data
-
-<!-- This should link to a Dataset Card, perhaps with a short stub of information on what the training data is all about as well as documentation related to data pre-processing or additional filtering. -->
-
-[More Information Needed]
-
-### Training Procedure
-
-<!-- This relates heavily to the Technical Specifications. Content here should link to that section when it is relevant to the training procedure. -->
-
-#### Preprocessing [optional]
-
-[More Information Needed]
-
-
-#### Training Hyperparameters
-
-- **Training regime:** [More Information Needed] <!--fp32, fp16 mixed precision, bf16 mixed precision, bf16 non-mixed precision, fp16 non-mixed precision, fp8 mixed precision -->
-
-#### Speeds, Sizes, Times [optional]
-
-<!-- This section provides information about throughput, start/end time, checkpoint size if relevant, etc. -->
-
-[More Information Needed]
-
-## Evaluation
-
-<!-- This section describes the evaluation protocols and provides the results. -->
-
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-<!-- This should link to a Dataset Card if possible. -->
-
-[More Information Needed]
-
-#### Factors
-
-<!-- These are the things the evaluation is disaggregating by, e.g., subpopulations or domains. -->
-
-[More Information Needed]
-
-#### Metrics
-
-<!-- These are the evaluation metrics being used, ideally with a description of why. -->
-
-[More Information Needed]
-
-### Results
-
-[More Information Needed]
-
-#### Summary
-
-
-
-## Model Examination [optional]
-
-<!-- Relevant interpretability work for the model goes here -->
-
-[More Information Needed]
-
-## Environmental Impact
-
-<!-- Total emissions (in grams of CO2eq) and additional considerations, such as electricity usage, go here. Edit the suggested text below accordingly -->
-
-Carbon emissions can be estimated using the [Machine Learning Impact calculator](https://mlco2.github.io/impact#compute) presented in [Lacoste et al. (2019)](https://arxiv.org/abs/1910.09700).
-
-- **Hardware Type:** [More Information Needed]
-- **Hours used:** [More Information Needed]
-- **Cloud Provider:** [More Information Needed]
-- **Compute Region:** [More Information Needed]
-- **Carbon Emitted:** [More Information Needed]
-
-## Technical Specifications [optional]
-
-### Model Architecture and Objective
-
-[More Information Needed]
-
-### Compute Infrastructure
-
-[More Information Needed]
-
-#### Hardware
-
-[More Information Needed]
-
-#### Software
-
-[More Information Needed]
-
-## Citation [optional]
-
-<!-- If there is a paper or blog post introducing the model, the APA and Bibtex information for that should go in this section. -->
-
-**BibTeX:**
-
-[More Information Needed]
-
-**APA:**
-
-[More Information Needed]
-
-## Glossary [optional]
-
-<!-- If relevant, include terms and calculations in this section that can help readers understand the model or model card. -->
-
-[More Information Needed]
-
-## More Information [optional]
-
-[More Information Needed]
-
-## Model Card Authors [optional]
-
-[More Information Needed]
-
-## Model Card Contact
-
-[More Information Needed]
-### Framework versions
-
-- PEFT 0.22.0
+---
+base_model: Qwen/Qwen3-4B-Instruct-2507
+library_name: peft
+pipeline_tag: text-generation
+license: apache-2.0   # must be compatible with the base model's license
+language:
+- en
+tags:
+- lora
+- peft
+- sft
+- unsloth
+- trl
+- requirements-engineering
+- structured-output
+---
+
+# BriefReady Qwen3-4B LoRA
+
+A LoRA adapter for **Qwen3-4B-Instruct-2507** that turns a raw client message
+into structured, evidence-backed project requirements. It powers
+[BriefReady](https://github.com/iam-dhruvsharma/BriefReady), a tool that helps
+freelancers and teams turn client conversations into clear project briefs.
+
+## What it does
+
+Given a client request, the model produces JSON that:
+- **Extracts requirements** and labels each `confirmed`, `unclear`, or `missing`
+- **Quotes the source** – every confirmed/unclear item includes a verbatim
+  `source_quote` from the original message
+- **Generates clarification questions** for unclear or missing items
+- **Drafts a project brief** (Markdown body plus a checklist)
+
+## Intended use
+- Analysing client briefs, emails, and call notes for software/web/design projects
+- Always with a human reviewing the output before it is shared with a client
+
+**Out of scope:** legal, medical, or financial advice; non-English requests
+(<update if tested>); use as an autonomous decision-maker.
+
+## Quick start
+
+```python
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from peft import PeftModel
+
+base = "Qwen/Qwen3-4B-Instruct-2507"
+adapter = "AaravKr002/briefready-qwen3-lora"
+
+tokenizer = AutoTokenizer.from_pretrained(base)
+model = AutoModelForCausalLM.from_pretrained(base, torch_dtype="auto", device_map="auto")
+model = PeftModel.from_pretrained(model, adapter)
+
+system = (
+    "You extract software project requirements from a client request. "
+    "Respond ONLY with valid JSON matching: "
+    '{"items": [{"description": string, "status": "confirmed" | "unclear" | "missing", '
+    '"source_quote": string | null}]}. '
+    "Every confirmed or unclear item MUST include an exact verbatim substring "
+    "source_quote from the original request. Missing items MUST have source_quote set to null."
+)
+request = "Build a booking portal with email login. Maybe add SMS reminders."
+
+messages = [
+    {"role": "system", "content": system},
+    {"role": "user", "content": f"Project title: Clinic Portal\n\nOriginal request:\n{request}"},
+]
+inputs = tokenizer.apply_chat_template(
+    messages, add_generation_prompt=True, return_tensors="pt"
+).to(model.device)
+out = model.generate(inputs, max_new_tokens=1024, temperature=0.2, do_sample=True)
+print(tokenizer.decode(out[0][inputs.shape[1]:], skip_special_tokens=True))
+```
+
+## Example output
+
+```json
+{
+  "items": [
+    {"description": "Booking portal with email login", "status": "confirmed",
+     "source_quote": "booking portal with email login"},
+    {"description": "SMS reminders", "status": "unclear",
+     "source_quote": "Maybe add SMS reminders."},
+    {"description": "Who can manage bookings", "status": "missing", "source_quote": null}
+  ]
+}
+```
+
+## Training details
+
+| | |
+|---|---|
+| Base model | Qwen/Qwen3-4B-Instruct-2507 |
+| Method | Supervised fine-tuning (SFT) with LoRA, via Unsloth + TRL |
+| LoRA rank / alpha / dropout | 8 / 16 / 0 |
+| Target modules | q, k, v, o, gate, up, down projections |
+| Adapter size | ~66 MB |
+| Dataset | <describe: size, how created, synthetic vs. real, link if public> |
+| Epochs / LR / batch size | <fill in> |
+| Hardware | <e.g. Colab T4> |
