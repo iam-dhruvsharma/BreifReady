@@ -187,7 +187,6 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
       <section className="entry-auth-aside">
         <h1>{isSignup ? <>Make space for<br/><em>clearer work.</em></> : <>Good to have<br/><em>you back.</em></>}</h1>
         <p>{isSignup ? "Bring your client conversations, decisions and next steps into one calm workspace." : "Pick up where your conversations become clear, considered project briefs."}</p>
-        <div className="entry-auth-aside-note"><span><Check size={14}/></span><div><strong>Thoughtful by design</strong><small>Original client language stays part of the process.</small></div></div>
       </section>
       <section className="entry-auth-card" aria-labelledby="entry-auth-title">
         <div className="entry-auth-card-heading">
