@@ -1556,7 +1556,7 @@ function HelpCenter({ onNavigate }) {
     ["Where are projects stored?", "Projects and supported preferences are saved locally in this browser. Clearing browser data removes them."],
   ];
   return <>
-    <PageHeading eyebrow="SUPPORT" title={<>Help <em>Center.</em></>} description="Learn how to move from a client conversation to a clear, reviewable project brief." action={<Button onClick={() => onNavigate("request")} icon={Plus}>Create a brief</Button>}/>
+    <PageHeading eyebrow="SUPPORT" title={<>Help <em>Center.</em></>} description="Learn how to move from a client conversation to a clear, reviewable project brief."/>
     <section className="help-grid">
       <article className="surface-card help-card"><div className="help-icon"><MessageCircle size={18}/></div><Eyebrow>GET STARTED</Eyebrow><h2>Start with the conversation</h2><p>Use the original client message rather than a summary so important wording and missing details stay visible.</p><button type="button" onClick={() => onNavigate("request")}>Open the brief editor <ArrowRight size={14}/></button></article>
       <article className="surface-card help-card"><div className="help-icon"><Sparkles size={18}/></div><Eyebrow>REVIEW</Eyebrow><h2>Check every requirement</h2><p>Confirm stated details, resolve unclear items and keep missing information explicit until the client responds.</p><button type="button" onClick={() => onNavigate("projects")}>View your briefs <ArrowRight size={14}/></button></article>
