@@ -312,6 +312,7 @@ def _log_ai_fallback(operation: str, error: Exception) -> None:
         operation,
         category,
         type(error).__name__,
+        exc_info=(type(error), error, error.__traceback__),
     )
 
 def _sanitize_fallback_reason(error: Exception) -> str:
