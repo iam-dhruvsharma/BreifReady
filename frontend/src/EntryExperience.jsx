@@ -194,7 +194,6 @@ function AuthPage({ mode, navigate, onAuthenticate, onVerifySignup, onRequestPas
           <h2 id="entry-auth-title">{verificationStep ? "Verify your email" : isForgot ? "Reset your password" : isReset ? "Choose a new password" : isSignup ? "Create your account" : "Log in to BriefReady"}</h2>
           <p>{verificationStep ? `We sent a code to ${verificationEmail || email}.` : isForgot ? "We’ll send a secure reset link if the account exists." : isReset ? "Choose a password you have not used before." : isSignup ? "A clearer brief is a good place to begin." : "Your project workspace is ready when you are."}</p>
         </div>
-        {!verificationStep && <div className="entry-demo-notice" role="note"><Sparkles size={14}/><span><strong>Secure workspace</strong> — your saved briefs sync after you sign in.</span></div>}
         <form className="entry-auth-form" onSubmit={submit}>
           {verificationStep && <label>Email address<input type="email" value={verificationEmail || email} onChange={(event) => setVerificationEmail(event.target.value)} placeholder="Enter your email" required/></label>}
           {verificationStep && <label>Verification code<input inputMode="numeric" pattern="[0-9]{6,8}" maxLength={8} value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 8))} placeholder="Enter your 6–8 digit code" required/></label>}
