@@ -91,10 +91,24 @@ class BriefInput(BaseModel):
 
     body: str = Field(max_length=50_000)
     checklist: list[ChecklistItem] = Field(default_factory=list, max_length=200)
+    stage: Literal["initial", "final"] = "final"
+
+
+class BriefRecord(BaseModel):
+    """Project brief row including both workflow stages when available."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    body: str = ""
+    checklist: list[ChecklistItem] = Field(default_factory=list)
+    initial_body: str = ""
+    initial_checklist: list[ChecklistItem] = Field(default_factory=list)
+    final_body: str = ""
+    final_checklist: list[ChecklistItem] = Field(default_factory=list)
 
 
 class ProjectDetail(Project):
     """Detailed project view including ordered requirements and saved brief."""
 
     requirements: list[Requirement]
-    project_briefs: BriefInput | None
+    project_briefs: BriefRecord | None

@@ -57,7 +57,11 @@ _APPLY_CLARIFY_SYSTEM_PROMPT = (
 )
 
 _BRIEF_SYSTEM_PROMPT = (
-    "You write concise, actionable project briefs from requirements and clarifications. "
+    "You write concise, actionable project briefs from requirements, the editable initial draft, and clarifications. "
+    "Keep the exact sections Project Overview, Confirmed Requirements, Unclear Requirements, Missing Information, "
+    "Deliverable Checklist, Clarification Questions, and Pending Details / To Be Confirmed. "
+    "Do not invent client approval or certainty. A clarification answer alone does not make a requirement confirmed. "
+    "The checklist MUST contain only deliverables grounded in findings whose status is confirmed; never add unclear or missing items. "
     "Respond ONLY with valid JSON matching: "
     '{"body": string, "checklist": [{"text": string, "checked": boolean}]}.'
 )
@@ -375,6 +379,7 @@ class AIWorkflowService:
         original_request: str,
         findings: Sequence[Finding],
         clarification_notes: Sequence[str] = (),
+        initial_brief: str = "",
     ) -> BriefGenerationResult:
         """Generate a structured project brief and checklist grounded in project findings."""
         serialized_findings = json.dumps([item.model_dump() for item in findings], ensure_ascii=False)
@@ -383,7 +388,9 @@ class AIWorkflowService:
             f"Project title: {title}\n\n"
             f"Original request:\n{original_request}\n\n"
             f"Current findings:\n{serialized_findings}\n\n"
-            f"Clarification notes:\n{serialized_notes}"
+            f"Clarification notes:\n{serialized_notes}\n\n"
+            "Editable initial brief context (preserve manual edits, but keep overview and original request fixed):\n"
+            f"{initial_brief[:50_000]}"
         )
         try:
             payload = await self._invoke_and_parse(_BRIEF_SYSTEM_PROMPT, user_prompt)
@@ -505,6 +512,15 @@ class AIWorkflowService:
         return notes
 
     @classmethod
+    def _answer_is_concrete(cls, answer: str) -> bool:
+        """Require an answer to contain an actionable detail before resolving ambiguity."""
+        text = answer.strip().lower()
+        if len(text) < 12:
+            return False
+        vague = ("maybe", "not sure", "depends", "tbd", "as soon as possible", "something like", "whatever")
+        return not any(marker in text for marker in vague)
+
+    @classmethod
     def _fallback_apply_clarifications(
         cls,
         findings: Sequence[Finding],
@@ -536,7 +552,7 @@ class AIWorkflowService:
 
             answer_text = answer_by_open_pos[idx]
             merged_desc = f"{item.description} (Clarified: {answer_text})"[:2000]
-            if item.status == "unclear" and item.source_quote and item.source_quote in original_request:
+            if item.status == "unclear" and item.source_quote and item.source_quote in original_request and cls._answer_is_concrete(answer_text):
                 updated.append(
                     Finding(
                         description=merged_desc,
@@ -545,12 +561,13 @@ class AIWorkflowService:
                     )
                 )
             else:
-                # Missing items cannot invent a quote in original_request; keep status='missing'.
+                # Missing items cannot invent a quote in original_request, and
+                # vague answers must remain open for another clarification.
                 updated.append(
                     Finding(
                         description=merged_desc,
-                        status="missing",
-                        source_quote=None,
+                        status=item.status,
+                        source_quote=item.source_quote if item.status != "missing" else None,
                     )
                 )
 
@@ -595,18 +612,10 @@ class AIWorkflowService:
                 + "\n".join(f"- {note}" for note in cleaned_notes)
             )
 
-        checklist_sources = confirmed or [
-            Finding(description=clause, status="confirmed", source_quote=clause)
-            for clause in cls._extract_clauses(original_request, limit=5)
-        ]
+        checklist_sources = confirmed
         checklist = [
             ChecklistItem(text=item.description[:1000], checked=False)
             for item in checklist_sources[:20]
         ]
-        for item in unclear[:10]:
-            checklist.append(
-                ChecklistItem(text=f"Confirm: {item.description}"[:1000], checked=False)
-            )
-
         body = "\n\n".join(sections)[:50_000]
         return BriefInput(body=body, checklist=checklist[:200])
