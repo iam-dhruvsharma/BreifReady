@@ -6,7 +6,6 @@ import { AuroraBackground } from "./components/ui/aurora-background.jsx";
 import { isSupabaseConfigured, supabase } from "./lib/supabase.js";
 import {
   analyzeProject,
-  generateClarificationQuestions,
   generateProjectBrief as generateRemoteBrief,
   resolveClarificationAnswers,
   createProject as createRemoteProject,
@@ -1414,32 +1413,6 @@ function App() {
     }
   };
 
-  const generateAiQuestions = async () => {
-    const project = activeProject;
-    if (!project?.remote || !session) {
-      notify("AI question generation requires a signed-in project.");
-      return;
-    }
-    setAiWorkflow({ status: "loading", message: "Generating clarification questions…" });
-    try {
-      const payload = await generateClarificationQuestions(project.id, toBackendFindings(project.analysis || []));
-      const provider = readAiProvider(payload);
-      if (!Array.isArray(payload.questions)) throw new Error("The backend did not return clarification questions.");
-      const generated = payload.questions.map((item, index) => ({
-        ...toUiQuestion(item, index),
-        id: item.id || `analysis-question-${index}`,
-      }));
-      setQuestions((current) => {
-        const knownTargets = new Set(current.filter((item) => item.source === "analysis").map((item) => item.sourceFindingTitle || item.text));
-        return [...current, ...generated.filter((item) => !knownTargets.has(item.sourceFindingTitle || item.text))];
-      });
-      updateBriefProject(project.id, { latestAiProvider: provider });
-      setAiWorkflow({ status: "complete", message: provider.notice.text });
-    } catch (error) {
-      setAiWorkflow({ status: "error", message: error.message || "AI question generation failed." });
-    }
-  };
-
   const generateAiBrief = async () => {
     const project = activeProject;
     if (!project?.initialDraft?.html) {
@@ -1700,7 +1673,7 @@ function App() {
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onInitialDraft={generateInitialDraft} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
           {page === "initialDraft" && <InitialDraft project={activeProject} deliverables={activeProject?.deliverables || []} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "initial")} onSave={(html) => saveEditableDocument("initialDraft", html)} onBack={() => navigate("analysis")} onQuestions={() => navigate("questions")}/>}
-          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} onGenerateQuestions={generateAiQuestions} aiWorkflow={aiWorkflow} onBrief={generateAiBrief}/>}
+          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} aiWorkflow={aiWorkflow} onBrief={generateAiBrief}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
           {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "final")} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
@@ -2272,7 +2245,7 @@ function InitialDraft({ project, onSave, onBack, onQuestions, deliverables, onDe
 
 const QUESTION_CATEGORIES = ["Timeline", "Budget", "Design", "Functionality", "Content", "Technical Requirements"];
 
-function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief, onSave, onGenerateQuestions, aiWorkflow }) {
+function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief, onSave, aiWorkflow }) {
   const answeredCount = questions.filter((question) => getQuestionStatus(question) === "Answered").length;
   const pendingCount = questions.filter((question) => getQuestionStatus(question) === "Pending").length;
   const furtherClarificationCount = questions.filter((question) => getQuestionStatus(question) === "Needs Further Clarification").length;
@@ -2309,11 +2282,9 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
       <div className="questions-section-heading">
         <div><Eyebrow>CLIENT FOLLOW-UP</Eyebrow><h2>Questions to Ask Your Client</h2></div>
         <div className="question-heading-actions">
-          <Button variant="outline" onClick={onGenerateQuestions} icon={Sparkles} disabled={aiWorkflow?.status === "loading"}>Generate with AI</Button>
           <Button onClick={addQuestion} icon={Plus}>Add Custom Question</Button>
         </div>
       </div>
-      {aiWorkflow?.message && <div className={`ai-provider-notice${aiWorkflow.status === "error" || aiWorkflow.message.includes("not real AI") ? " is-unverified" : ""}`} role={aiWorkflow.status === "error" ? "alert" : "status"}>{aiWorkflow.status === "loading" && <LoaderCircle className="analysis-spinner" size={15}/>} {aiWorkflow.message}</div>}
       {!analysisReady && project?.analysisStatus === "loading" && <div className="question-state-card surface-card" role="status"><LoaderCircle className="analysis-spinner" size={17}/><span>Analysis is still running. Generated questions will appear when it completes.</span></div>}
       {!analysisReady && project?.analysisStatus === "error" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>Analysis failed, so no generated questions are available. You can add custom questions or go back to retry.</span></div>}
       {!analysisReady && project?.analysisStatus === "empty" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>No original client request is available, so no generated questions can be created.</span></div>}
