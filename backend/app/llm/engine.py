@@ -224,6 +224,17 @@ class RemoteQwenEngine:
             return f"{cleaned}/chat/completions"
         return f"{cleaned}/v1/chat/completions"
 
+    @staticmethod
+    def _resolve_generate_url(base_url: str) -> str:
+        cleaned = base_url.strip().rstrip("/")
+        if cleaned.endswith("/generate"):
+            return cleaned
+        if cleaned.endswith("/v1/chat/completions"):
+            return f"{cleaned[:-len('/v1/chat/completions')]}/generate"
+        if cleaned.endswith("/v1"):
+            return f"{cleaned[:-len('/v1')]}/generate"
+        return f"{cleaned}/generate"
+
     def status(self) -> EngineStatus:
         if not self._has_valid_remote_url():
             return EngineStatus(
@@ -263,6 +274,13 @@ class RemoteQwenEngine:
 
     @staticmethod
     def _extract_remote_text(payload: Any) -> str:
+        if isinstance(payload, list) and payload:
+            first = payload[0]
+            if isinstance(first, dict):
+                generated_text = first.get("generated_text")
+                if isinstance(generated_text, str) and generated_text.strip():
+                    return generated_text.strip()
+
         if not isinstance(payload, dict):
             raise RuntimeError("Remote inference service returned an unexpected response format")
 
@@ -291,19 +309,43 @@ class RemoteQwenEngine:
 
         endpoint_url = self._resolve_endpoint_url(self._settings.ai_remote_url)
         model_name = self._settings.ai_remote_model or self._settings.qwen_base_model
-        request_payload = {
-            "model": model_name,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            "max_tokens": self._settings.ai_max_new_tokens,
-            "temperature": self._settings.ai_temperature,
+        generate_payload = {
+            "inputs": f"{system_prompt}\n\n{user_prompt}",
+            "parameters": {
+                "max_new_tokens": self._settings.ai_max_new_tokens,
+                "temperature": self._settings.ai_temperature,
+                "return_full_text": False,
+            },
         }
+        if endpoint_url.endswith("/generate"):
+            # Text-generation-inference and most Qwen/Colab workers expose a
+            # Hugging Face-style /generate route rather than OpenAI chat
+            # completions. Sending chat messages to that route returns 4xx and
+            # silently triggers the mock fallback in production.
+            request_payload = generate_payload
+        else:
+            request_payload = {
+                "model": model_name,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "max_tokens": self._settings.ai_max_new_tokens,
+                "temperature": self._settings.ai_temperature,
+            }
 
         async with self._semaphore:
             try:
                 response = await self._client.post(endpoint_url, json=request_payload)
+                if response.status_code in {404, 405} and not endpoint_url.endswith("/generate"):
+                    # A few hosted Qwen workers advertise only their
+                    # Hugging Face-compatible route even when the configured
+                    # value is the worker base URL. Retry that route only for
+                    # a missing-method response, never after a real inference
+                    # response or a server error.
+                    generate_url = self._resolve_generate_url(self._settings.ai_remote_url)
+                    if generate_url != endpoint_url:
+                        response = await self._client.post(generate_url, json=generate_payload)
             except httpx.TimeoutException as error:
                 raise RuntimeError("Remote inference request timed out") from error
             except httpx.RequestError as error:
