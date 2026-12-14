@@ -363,15 +363,15 @@ function requirementDocumentList(findings, statuses, preferences = {}) {
     : `<p class="document-muted">No ${statuses.map((status) => status.toLowerCase()).join(" or ")} requirements were returned by the analysis.</p>`;
 }
 
-function questionDocumentList(questions, { includeAnswers = false, includeCustom = true, compactAnswers = false } = {}) {
+function questionDocumentList(questions, { includeAnswers = false, includeCustom = true, readOnly = false } = {}) {
   const visibleQuestions = (includeCustom ? questions : questions.filter((question) => question.source === "analysis"))
-    .filter((question) => !compactAnswers || question.text?.trim());
+    .filter((question) => !readOnly || question.text?.trim());
   return visibleQuestions.length
-    ? `<div class="document-question-list" data-question-list>${visibleQuestions.map((question, index) => `<div class="document-question" data-question-id="${escapeHtml(question.id)}">
-        <strong>Question ${String(index + 1).padStart(2, "0")}${compactAnswers ? "" : ` · ${escapeHtml(question.category || "Functionality")}${question.source === "custom" ? " · Custom" : ""}`}</strong>
+    ? `<div class="document-question-list" data-question-list>${visibleQuestions.map((question, index) => `<div class="document-question" data-question-id="${escapeHtml(question.id)}"${readOnly ? ' data-document-fixed="true" contenteditable="false"' : ""}>
+        <strong>Question ${String(index + 1).padStart(2, "0")} · ${escapeHtml(question.category || "Functionality")}${question.source === "custom" ? " · Custom" : ""}</strong>
         <p data-question-text>${escapeHtml(question.text || "Question not written yet.")}</p>
-        ${compactAnswers ? "" : `<p class="document-muted">Related requirement: ${escapeHtml(question.sourceFindingTitle || "Custom question")}</p>
-        <p class="document-muted">Why this needs to be asked: <span data-question-rationale>${escapeHtml(question.rationale || "Reason not provided.")}</span></p>`}
+        <p class="document-muted">Related requirement: ${escapeHtml(question.sourceFindingTitle || "Custom question")}</p>
+        <p class="document-muted">Why this needs to be asked: <span data-question-rationale>${escapeHtml(question.rationale || "Reason not provided.")}</span></p>
         ${includeAnswers ? `<p><strong>Response status:</strong> <span data-question-status>${escapeHtml(getQuestionStatus(question))}</span></p>
         <p><strong>Client answer:</strong></p><p data-question-answer>${escapeHtml(question.answer || "No client response recorded yet.")}</p>` : ""}
       </div>`).join("")}</div>`
@@ -513,7 +513,7 @@ function createBriefDocumentHtml(project, requirements, questions, deliverables,
     <section data-document-section="unclear"><h2>Unclear Requirements</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}</section>
     <section data-document-section="missing"><h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}</section>
     <section data-document-section="deliverables"><h2>Deliverable Checklist</h2>${checklistDocumentList(deliverables)}</section>
-    <section data-document-section="questions"><h2>${includeAnswers ? "Clarification Questions & Client Answers" : "Clarification Questions"}</h2>${questionDocumentList(questions, { includeAnswers, compactAnswers: includeAnswers })}</section>
+    <section data-document-section="questions"><h2>${includeAnswers ? "Clarification Questions & Client Answers" : "Clarification Questions"}</h2>${questionDocumentList(questions, { includeAnswers, readOnly: includeAnswers })}</section>
     ${stage === "initial" ? `<section data-document-section="pending"><h2>Pending Details / To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, briefData)}</section>` : ""}
     <footer class="document-signoff"><span>BRIEFREADY / ${stage === "final" ? "FINAL BRIEF" : "INITIAL DRAFT"}</span><span>${stage === "final" ? "REVIEW BEFORE APPROVAL" : "EDIT AND SAVE BEFORE SHARING"}</span></footer>`;
 }
@@ -670,7 +670,7 @@ function syncDocumentQuestions(html, questions, includeCustom, project = null) {
     });
     const section = parsed.createElement("section");
     section.setAttribute("data-document-section", "questions");
-    section.innerHTML = `<h2>Clarification Questions &amp; Client Answers</h2>${questionDocumentList(questions, { includeAnswers: true, compactAnswers: true })}`;
+    section.innerHTML = `<h2>Clarification Questions &amp; Client Answers</h2>${questionDocumentList(questions, { includeAnswers: true, readOnly: true })}`;
     const signoff = parsed.body.querySelector(".document-signoff");
     if (signoff) signoff.before(section);
     else parsed.body.append(section);
@@ -683,7 +683,7 @@ function syncDocumentQuestions(html, questions, includeCustom, project = null) {
     parsed.querySelectorAll('[data-document-section="pending"], [data-ai-generated-brief]').forEach((section) => section.remove());
   }
   const visibleQuestions = includeCustom ? questions : questions.filter((question) => question.source === "analysis");
-  list.innerHTML = questionDocumentList(visibleQuestions, { includeAnswers: includeCustom, includeCustom, compactAnswers: includeCustom })
+  list.innerHTML = questionDocumentList(visibleQuestions, { includeAnswers: includeCustom, includeCustom, readOnly: includeCustom })
     .replace(/^<div class="document-question-list" data-question-list>|<\/div>$/g, "");
   if (includeCustom && project) {
     const data = project.initialDraft?.data || createInitialDraftData(project, project.analysis || [], project.deliverables || []);
@@ -2381,6 +2381,7 @@ function InitialDraft({ project, onSave, onBack, onQuestions, deliverables, onDe
 const QUESTION_CATEGORIES = ["Timeline", "Budget", "Design", "Functionality", "Content", "Technical Requirements"];
 
 function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief, onSave, aiWorkflow }) {
+  const [collapsedQuestions, setCollapsedQuestions] = useState({});
   const answeredCount = questions.filter((question) => getQuestionStatus(question) === "Answered").length;
   const pendingCount = questions.filter((question) => getQuestionStatus(question) === "Pending").length;
   const furtherClarificationCount = questions.filter((question) => getQuestionStatus(question) === "Needs Further Clarification").length;
@@ -2395,7 +2396,7 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
       return updated;
     }));
   };
-  const removeQuestion = (id) => setQuestions((old) => old.filter((question) => question.id !== id));
+  const toggleQuestion = (id) => setCollapsedQuestions((old) => ({ ...old, [id]: !old[id] }));
 
   return <>
     <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> {project?.initialDraft ? "Back to Initial Draft" : "Back to Analysis"}</button>
@@ -2434,34 +2435,32 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
               <span className="question-number">QUESTION {String(index + 1).padStart(2, "0")}</span>
               <span className={`question-origin ${isCustom ? "origin-custom" : "origin-analysis"}`}>{isCustom ? "CUSTOM" : "FROM ANALYSIS"}</span>
               <StatusPill status={status}/>
-              <button className="icon-button remove-button" type="button" onClick={() => removeQuestion(question.id)} aria-label={`Remove question ${index + 1}`}><X size={15}/></button>
+              <button className="icon-button collapse-button" type="button" onClick={() => toggleQuestion(question.id)} aria-expanded={!collapsedQuestions[question.id]} aria-label={`${collapsedQuestions[question.id] ? "Expand" : "Minimize"} question ${index + 1}`} title={collapsedQuestions[question.id] ? "Expand question" : "Minimize question"}><ChevronDown size={15} className={collapsedQuestions[question.id] ? "" : "is-open"}/></button>
             </div>
-            <div className="clarification-fields">
-              <label className="clarification-field question-text-field">Question to ask
-                <textarea rows={2} value={question.text || ""} onChange={(event) => updateQuestion(question.id, "text", event.target.value)} placeholder="Write the question you want to ask the client..."/>
+            {!collapsedQuestions[question.id] && <>
+              <div className="clarification-fields">
+                <label className="clarification-field question-text-field">Question to ask
+                  <textarea rows={2} value={question.text || ""} onChange={(event) => updateQuestion(question.id, "text", event.target.value)} placeholder="Write the question you want to ask the client..."/>
+                </label>
+                <label className="clarification-field">Category
+                  <select value={QUESTION_CATEGORIES.includes(question.category) ? question.category : "Functionality"} onChange={(event) => updateQuestion(question.id, "category", event.target.value)}>
+                    {QUESTION_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="question-rationale"><strong>RELATED REQUIREMENT</strong><p>{question.sourceFindingTitle || (isCustom ? "Custom question added by the freelancer." : "No related requirement was returned.")}</p></div>
+              <label className="clarification-field question-rationale-field">Why this needs to be asked
+                <textarea rows={2} value={question.rationale || ""} onChange={(event) => updateQuestion(question.id, "rationale", event.target.value)} placeholder="Explain what detail this question will clarify..."/>
               </label>
-              <label className="clarification-field">Category
-                <select value={QUESTION_CATEGORIES.includes(question.category) ? question.category : "Functionality"} onChange={(event) => updateQuestion(question.id, "category", event.target.value)}>
-                  {QUESTION_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+              <label className="clarification-field answer-field">Client response
+                <textarea rows={3} value={question.answer || ""} onChange={(event) => updateQuestion(question.id, "answer", event.target.value)} placeholder="Record the answer you received from the client..."/>
+              </label>
+              <label className="clarification-field response-status-field">Response status
+                <select value={status} onChange={(event) => updateQuestion(question.id, "responseStatus", event.target.value)}>
+                  {QUESTION_RESPONSE_STATUSES.map((responseStatus) => <option key={responseStatus}>{responseStatus}</option>)}
                 </select>
               </label>
-            </div>
-            <div className="question-rationale"><strong>RELATED REQUIREMENT</strong><p>{question.sourceFindingTitle || (isCustom ? "Custom question added by the freelancer." : "No related requirement was returned.")}</p></div>
-            <label className="clarification-field question-rationale-field">Why this needs to be asked
-              <textarea rows={2} value={question.rationale || ""} onChange={(event) => updateQuestion(question.id, "rationale", event.target.value)} placeholder="Explain what detail this question will clarify..."/>
-            </label>
-            <label className="clarification-field answer-field">Client response
-              <textarea rows={3} value={question.answer || ""} onChange={(event) => updateQuestion(question.id, "answer", event.target.value)} placeholder="Record the answer you received from the client..."/>
-            </label>
-            <label className="clarification-field response-status-field">Response status
-              <select value={status} onChange={(event) => updateQuestion(question.id, "responseStatus", event.target.value)}>
-                {QUESTION_RESPONSE_STATUSES.map((responseStatus) => <option key={responseStatus}>{responseStatus}</option>)}
-              </select>
-            </label>
-            <div className="clarification-card-footer">
-              <span className={`prepared-status ${question.sent ? "is-sent" : ""}`}><i/>{question.sent ? "Marked sent outside BriefReady" : "Prepared — not sent"}</span>
-              <button className="sent-toggle" type="button" aria-pressed={Boolean(question.sent)} onClick={() => updateQuestion(question.id, "sent", !question.sent)}>{question.sent ? "Mark as prepared" : "Mark as sent"}</button>
-            </div>
+            </>}
           </article>;
         })}
       </div>}
@@ -2588,7 +2587,7 @@ function LegacyFinalBrief({ project, requirements, questions, deliverables, onUp
       <h3>08 / Clarification questions</h3>
       {questions.length ? <div className="brief-questions-list">{questions.map((question) => <div className="brief-question-entry" key={question.id}>
         <strong>{question.text || "Untitled question"}</strong>
-        <small>{question.category || "Functionality"} · {question.sent ? "Marked sent outside BriefReady" : "Prepared, not sent"} · {hasQuestionAnswer(question) ? "Answered" : "Pending"}</small>
+        <small>{question.category || "Functionality"} · {hasQuestionAnswer(question) ? "Answered" : "Pending"}</small>
         <p>{question.answer?.trim() || "No client response recorded yet."}</p>
       </div>)}</div> : <p className="brief-not-provided">No clarification questions have been added.</p>}
       <div className="document-signoff"><span>BRIEFREADY / PROJECT WORKSPACE</span><span>{isReady ? "READY FOR REVIEW" : "END OF DRAFT"}</span></div>
