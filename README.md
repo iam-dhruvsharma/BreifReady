@@ -121,6 +121,11 @@ adds separate `initial_body`/`initial_checklist` and `final_body`/`final_checkli
 columns. Apply it after the baseline in the shared Supabase project before using
 the staged Initial Brief → Clarification → Final Brief persistence flow.
 
+The [account deletion migration](supabase/migrations/20261214150000_add_account_deletion.sql)
+adds a security-definer function that lets an authenticated user delete only their own
+Supabase Auth account. Because the projects table references `auth.users` with `on delete
+cascade`, the user's saved briefs and related requirements are removed with the account.
+
 ## API checks 
 
 - Created `Test Website` as a signed-in user. `POST /projects` returned 201.

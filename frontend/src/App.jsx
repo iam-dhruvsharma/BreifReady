@@ -23,7 +23,7 @@ import {
   Bot, Check, CheckCheck, ChevronDown, CircleHelp, ClipboardList,
   FileCheck2, FileText, FolderKanban, LayoutDashboard,
   LoaderCircle, Menu, MessageCircle, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
-  Plus, Search, Send, Settings, ShieldCheck, Sparkles, X
+  Plus, Search, Send, Settings, ShieldCheck, Sparkles, UserRound, X
 } from "lucide-react";
 
 const SETTINGS_STORAGE_KEY = "briefready-settings";
@@ -1005,6 +1005,7 @@ function App() {
   const navigate = (next) => {
     setPage(next);
     setMobileNav(false);
+    setProfileMenuOpen(false);
     setNotificationsOpen(false);
     setSidebarProjectMenuId(null);
   };
@@ -1091,6 +1092,33 @@ function App() {
     setProfileMenuOpen(false);
     setAuthNotice("");
     navigate("landing");
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!supabase) return { error: "Authentication is not configured for this deployment." };
+    const { error } = await supabase.rpc("delete_current_user_account");
+    if (error) {
+      const message = error.message || "Your account could not be deleted.";
+      return {
+        error: message.includes("function") || message.includes("does not exist")
+          ? "Account deletion is not enabled on this workspace yet. Apply the latest Supabase migration and try again."
+          : message,
+      };
+    }
+    await supabase.auth.signOut({ scope: "global" }).catch(() => {});
+    setProjects([]);
+    setProjectsLoading(false);
+    setProjectsLoadError("");
+    projectDetailsRef.current.clear();
+    setActiveProject(null);
+    setQuestions([]);
+    setRequest("");
+    setProjectName("");
+    setClientName("");
+    setProfileMenuOpen(false);
+    setAuthNotice("");
+    navigate("landing");
+    return {};
   };
 
   const createProject = (event) => {
@@ -1542,7 +1570,7 @@ function App() {
     dashboard: "Dashboard", projects: "My Briefs", create: "Create a project",
     request: "Create a New Brief", overview: "Project overview", analysis: "Review Requirements",
     initialDraft: "Initial Project Draft", questions: "Clarification questions", client: "Client interview", brief: "Final project brief",
-    settings: "Settings", help: "Help Center"
+    settings: "Settings", help: "Help Center", profile: "My profile"
   }[page] || "Overview";
 
   if (!authReady) {
@@ -1628,10 +1656,11 @@ function App() {
               <MoreHorizontal size={18} className="muted-icon"/>
             </button>
             {profileMenuOpen && <div className="profile-menu" role="menu">
+              <button role="menuitem" onClick={() => navigate("profile")}><UserRound size={16}/><span>My profile</span></button>
               <button role="menuitem" onClick={() => navigate("settings")}><Settings size={16}/><span>Workspace preferences</span></button>
               <button role="menuitem" onClick={() => navigate("help")}><CircleHelp size={16}/><span>Help Center</span></button>
               <div className="workspace-menu-divider"/>
-              <button role="menuitem" className="workspace-logout" onClick={handleSignOut}><ArrowLeft size={16}/><span>Sign out</span></button>
+              <button role="menuitem" className="workspace-logout" onClick={handleSignOut}><ArrowLeft size={16}/><span>Log out</span></button>
             </div>}
           </div>
         </div>
@@ -1678,6 +1707,7 @@ function App() {
           {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "final")} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
           {page === "help" && <HelpCenter onNavigate={navigate}/>}
+          {page === "profile" && <ProfilePage session={session} projects={projects} onLogOut={handleSignOut} onDeleteAccount={handleDeleteAccount}/>}
           </div>
         </div>
       </main>
@@ -1816,6 +1846,70 @@ function formatProjectDate(project) {
 function getProjectStatusLabel(project) {
   if (project.briefStatus === "Ready for Review") return "Ready for Review";
   return project.status === "Completed" ? "Completed" : "Draft";
+}
+
+function ProfilePage({ session, projects, onLogOut, onDeleteAccount }) {
+  const [confirmation, setConfirmation] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const email = session?.user?.email || "No email available";
+  const displayName = session?.user?.user_metadata?.full_name || email.split("@")[0] || "Workspace member";
+  const createdAt = session?.user?.created_at ? new Date(session.user.created_at) : null;
+  const memberSince = createdAt && !Number.isNaN(createdAt.getTime())
+    ? createdAt.toLocaleDateString(undefined, { month: "long", year: "numeric" })
+    : "Recently";
+  const analyzedBriefs = projects.filter((project) => Array.isArray(project.analysis)).length;
+  const readyBriefs = projects.filter((project) => project.briefStatus === "Ready for Review" || project.status === "Completed").length;
+
+  const removeAccount = async (event) => {
+    event.preventDefault();
+    setDeleteError("");
+    if (confirmation.trim().toLowerCase() !== email.toLowerCase()) {
+      setDeleteError("Type your account email exactly to confirm deletion.");
+      return;
+    }
+    setDeleting(true);
+    const result = await onDeleteAccount();
+    if (result?.error) {
+      setDeleteError(result.error);
+      setDeleting(false);
+    }
+  };
+
+  return <>
+    <PageHeading eyebrow="ACCOUNT" title={<>My <em>profile.</em></>} description="Manage your account details and see your BriefReady activity." action={<Button variant="outline" onClick={onLogOut} icon={ArrowLeft}>Log out</Button>}/>
+    <div className="profile-layout">
+      <section className="surface-card profile-identity">
+        <div className="profile-large-avatar">{displayName.slice(0, 1).toUpperCase()}</div>
+        <Eyebrow>ACCOUNT DETAILS</Eyebrow>
+        <h2>{displayName}</h2>
+        <p>{email}</p>
+        <span>Member since {memberSince}</span>
+      </section>
+      <section className="profile-stats">
+        <article className="surface-card profile-stat"><Eyebrow>SAVED WORK</Eyebrow><strong>{projects.length}</strong><span>Briefs created</span></article>
+        <article className="surface-card profile-stat"><Eyebrow>ANALYSIS</Eyebrow><strong>{analyzedBriefs}</strong><span>Briefs analysed</span></article>
+        <article className="surface-card profile-stat"><Eyebrow>READY</Eyebrow><strong>{readyBriefs}</strong><span>Ready for review</span></article>
+      </section>
+      <section className="surface-card profile-security">
+        <Eyebrow>ACCOUNT SECURITY</Eyebrow>
+        <h2>Keep your workspace in your control.</h2>
+        <p>Your projects are protected by Supabase Auth and scoped to this signed-in account.</p>
+        <button type="button" className="profile-secondary-action" onClick={onLogOut}><ArrowLeft size={15}/> Log out of this workspace</button>
+      </section>
+      <section className="surface-card profile-danger">
+        <Eyebrow>PERMANENT ACTION</Eyebrow>
+        <h2>Delete account</h2>
+        <p>This permanently removes your account and its saved briefs. This cannot be undone.</p>
+        <form onSubmit={removeAccount}>
+          <label htmlFor="delete-account-confirm">Type your email to confirm</label>
+          <input id="delete-account-confirm" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder={email} autoComplete="off" />
+          {deleteError && <p className="profile-delete-error" role="alert">{deleteError}</p>}
+          <button type="submit" className="profile-delete-button" disabled={deleting || confirmation.trim().toLowerCase() !== email.toLowerCase()}>{deleting ? "Deleting account…" : "Delete my account"}</button>
+        </form>
+      </section>
+    </div>
+  </>;
 }
 
 function SettingsPage({ settings, setSettings, notify }) {
