@@ -1,6 +1,8 @@
 import { supabase } from "./lib/supabase.js";
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || import.meta.env.VITE_BACKEND_URL || "https://briefready-backend-79s2.onrender.com").replace(/\/$/, "");
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const ANALYSIS_REQUEST_TIMEOUT_MS = 75_000;
 
 export class ProjectApiError extends Error {
   constructor(message, status = 0) {
@@ -21,20 +23,35 @@ async function accessToken() {
 
 async function request(path, options = {}) {
   const token = await accessToken();
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
   const headers = {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
-    ...(options.headers || {}),
+    ...(fetchOptions.headers || {}),
   };
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
-  let payload = null;
-  try { payload = await response.json(); } catch { /* 204/no body */ }
-  if (!response.ok) {
-    const detail = payload?.detail;
-    const message = typeof detail === "string" ? detail : detail?.message || `Request failed (${response.status}).`;
-    throw new ProjectApiError(message, response.status);
+  const controller = new AbortController();
+  const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, { ...fetchOptions, headers, signal: controller.signal });
+    let payload = null;
+    try { payload = await response.json(); } catch { /* 204/no body */ }
+    if (!response.ok) {
+      const detail = payload?.detail;
+      const message = typeof detail === "string" ? detail : detail?.message || `Request failed (${response.status}).`;
+      throw new ProjectApiError(message, response.status);
+    }
+    return payload;
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      const message = path.includes("/analyze")
+        ? "Analysis is taking longer than expected. The AI service may be waking up—please try again."
+        : "The request took too long to respond. Please try again.";
+      throw new ProjectApiError(message, 504);
+    }
+    throw error;
+  } finally {
+    globalThis.clearTimeout(timeout);
   }
-  return payload;
 }
 
 export async function listProjects() {
@@ -55,7 +72,10 @@ export async function deleteProject(projectId) {
 }
 export const analyzeProject = (projectId) => request(`/projects/${projectId}/analyze`, {
   method: "POST",
-  body: JSON.stringify({ persist: true, include_clarifications: true }),
+  // The primary analysis is enough to derive the follow-up questions in the UI.
+  // Skipping the second sequential LLM call keeps the review screen responsive.
+  timeoutMs: ANALYSIS_REQUEST_TIMEOUT_MS,
+  body: JSON.stringify({ persist: true, include_clarifications: false }),
 });
 export const generateClarificationQuestions = (projectId, items) => request(`/projects/${projectId}/clarifications/questions`, {
   method: "POST",
