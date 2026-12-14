@@ -363,14 +363,15 @@ function requirementDocumentList(findings, statuses, preferences = {}) {
     : `<p class="document-muted">No ${statuses.map((status) => status.toLowerCase()).join(" or ")} requirements were returned by the analysis.</p>`;
 }
 
-function questionDocumentList(questions, { includeAnswers = false, includeCustom = true } = {}) {
-  const visibleQuestions = includeCustom ? questions : questions.filter((question) => question.source === "analysis");
+function questionDocumentList(questions, { includeAnswers = false, includeCustom = true, compactAnswers = false } = {}) {
+  const visibleQuestions = (includeCustom ? questions : questions.filter((question) => question.source === "analysis"))
+    .filter((question) => !compactAnswers || question.text?.trim());
   return visibleQuestions.length
     ? `<div class="document-question-list" data-question-list>${visibleQuestions.map((question, index) => `<div class="document-question" data-question-id="${escapeHtml(question.id)}">
-        <strong>Question ${String(index + 1).padStart(2, "0")} · ${escapeHtml(question.category || "Functionality")}${question.source === "custom" ? " · Custom" : ""}</strong>
+        <strong>Question ${String(index + 1).padStart(2, "0")}${compactAnswers ? "" : ` · ${escapeHtml(question.category || "Functionality")}${question.source === "custom" ? " · Custom" : ""}`}</strong>
         <p data-question-text>${escapeHtml(question.text || "Question not written yet.")}</p>
-        <p class="document-muted">Related requirement: ${escapeHtml(question.sourceFindingTitle || "Custom question")}</p>
-        <p class="document-muted">Why this needs to be asked: <span data-question-rationale>${escapeHtml(question.rationale || "Reason not provided.")}</span></p>
+        ${compactAnswers ? "" : `<p class="document-muted">Related requirement: ${escapeHtml(question.sourceFindingTitle || "Custom question")}</p>
+        <p class="document-muted">Why this needs to be asked: <span data-question-rationale>${escapeHtml(question.rationale || "Reason not provided.")}</span></p>`}
         ${includeAnswers ? `<p><strong>Response status:</strong> <span data-question-status>${escapeHtml(getQuestionStatus(question))}</span></p>
         <p><strong>Client answer:</strong></p><p data-question-answer>${escapeHtml(question.answer || "No client response recorded yet.")}</p>` : ""}
       </div>`).join("")}</div>`
@@ -512,8 +513,8 @@ function createBriefDocumentHtml(project, requirements, questions, deliverables,
     <section data-document-section="unclear"><h2>Unclear Requirements</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}</section>
     <section data-document-section="missing"><h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}</section>
     <section data-document-section="deliverables"><h2>Deliverable Checklist</h2>${checklistDocumentList(deliverables)}</section>
-    <section data-document-section="questions"><h2>Clarification Questions</h2>${questionDocumentList(questions, { includeAnswers })}</section>
-    <section data-document-section="pending"><h2>Pending Details / To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, briefData)}</section>
+    <section data-document-section="questions"><h2>${includeAnswers ? "Clarification Questions & Client Answers" : "Clarification Questions"}</h2>${questionDocumentList(questions, { includeAnswers, compactAnswers: includeAnswers })}</section>
+    ${stage === "initial" ? `<section data-document-section="pending"><h2>Pending Details / To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, briefData)}</section>` : ""}
     <footer class="document-signoff"><span>BRIEFREADY / ${stage === "final" ? "FINAL BRIEF" : "INITIAL DRAFT"}</span><span>${stage === "final" ? "REVIEW BEFORE APPROVAL" : "EDIT AND SAVE BEFORE SHARING"}</span></footer>`;
 }
 
@@ -658,9 +659,26 @@ function syncDocumentQuestions(html, questions, includeCustom, project = null) {
   if (!html) return html;
   const parsed = new DOMParser().parseFromString(sanitizeDocumentHtml(html), "text/html");
   const list = parsed.querySelector("[data-question-list]");
+  if (!list && includeCustom) {
+    // Older saved final briefs may contain only the generated body and have no
+    // structured question list. Replace any stale clarification section with
+    // the current saved Q&A so answers survive reopen/export as well.
+    parsed.querySelectorAll('[data-document-section="questions"]').forEach((section) => section.remove());
+    Array.from(parsed.querySelectorAll("section")).forEach((section) => {
+      const heading = section.querySelector("h2, h3")?.textContent || "";
+      if (/clarification questions/i.test(heading)) section.remove();
+    });
+    const section = parsed.createElement("section");
+    section.setAttribute("data-document-section", "questions");
+    section.innerHTML = `<h2>Clarification Questions &amp; Client Answers</h2>${questionDocumentList(questions, { includeAnswers: true, compactAnswers: true })}`;
+    const signoff = parsed.body.querySelector(".document-signoff");
+    if (signoff) signoff.before(section);
+    else parsed.body.append(section);
+    return parsed.body.innerHTML;
+  }
   if (!list) return parsed.body.innerHTML;
   const visibleQuestions = includeCustom ? questions : questions.filter((question) => question.source === "analysis");
-  list.innerHTML = questionDocumentList(visibleQuestions, { includeAnswers: list.querySelector("[data-question-answer]") !== null, includeCustom })
+  list.innerHTML = questionDocumentList(visibleQuestions, { includeAnswers: includeCustom, includeCustom, compactAnswers: includeCustom })
     .replace(/^<div class="document-question-list" data-question-list>|<\/div>$/g, "");
   if (includeCustom && project) {
     const data = project.initialDraft?.data || createInitialDraftData(project, project.analysis || [], project.deliverables || []);
@@ -1404,7 +1422,8 @@ function App() {
       return;
     }
     const updatedAt = new Date().toISOString();
-    const body = project?.finalDraft?.html || (project ? createFinalDraftHtml(project, project.analysis || [], questions, project.deliverables || []) : "");
+    const sourceBody = project?.finalDraft?.html || (project ? createFinalDraftHtml(project, project.analysis || [], questions, project.deliverables || [], settings) : "");
+    const body = syncDocumentQuestions(sourceBody, questions, true, project);
     const checklist = (project?.deliverables || [])
       .filter((item) => item.title?.trim())
       .map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) }));
@@ -1435,6 +1454,16 @@ function App() {
     }
     try {
       await saveClarifications(projectId, questions);
+      const project = activeProject?.id === projectId ? activeProject : projects.find((item) => item.id === projectId);
+      if (project?.remote && project.finalDraft?.html) {
+        const body = syncDocumentQuestions(project.finalDraft.html, questions, true, project);
+        await saveRemoteBrief(projectId, {
+          body,
+          checklist: (project.deliverables || []).filter((item) => item.title?.trim()).map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) })),
+          stage: "final",
+        });
+        updateBriefProject(projectId, { finalDraft: { ...project.finalDraft, html: body, updatedAt: new Date().toISOString() } });
+      }
       notify("Questions and responses saved to your workspace.");
     } catch (error) {
       notify(error.message || "Questions could not be saved.");
@@ -2586,7 +2615,8 @@ function FinalBrief({ project, requirements, questions, deliverables, onDocument
   const missingCount = missingBriefFields(briefData, requirements, questions).length;
   const canMarkReady = analysisReady && unresolvedCount === 0 && pendingCount === 0 && missingCount === 0;
   const isReady = project?.briefStatus === "Ready for Review" && canMarkReady;
-  const documentHtml = project?.finalDraft?.html || createFinalDraftHtml(project, requirements, questions, deliverables);
+  const documentSource = project?.finalDraft?.html || createFinalDraftHtml(project, requirements, questions, deliverables);
+  const documentHtml = syncDocumentQuestions(documentSource, questions, true, project);
 
   return <>
     <button className="back-link" type="button" onClick={onBack}><ArrowLeft size={15}/> Back to clarification questions</button>
