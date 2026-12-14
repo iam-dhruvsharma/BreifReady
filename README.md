@@ -116,6 +116,11 @@ The [initial migration](supabase/migrations/20261210000000_create_briefready_sch
 
 Apply this baseline to a fresh Supabase development database. The shared development project already has BriefReady tables. Before adopting migration tracking there, verify that its schema matches this baseline and reconcile the migration history. The baseline creates objects and should only be applied once per database.
 
+The [brief stages migration](supabase/migrations/20261214120000_add_brief_stages.sql)
+adds separate `initial_body`/`initial_checklist` and `final_body`/`final_checklist`
+columns. Apply it after the baseline in the shared Supabase project before using
+the staged Initial Brief → Clarification → Final Brief persistence flow.
+
 ## API checks 
 
 - Created `Test Website` as a signed-in user. `POST /projects` returned 201.
