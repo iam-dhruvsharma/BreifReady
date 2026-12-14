@@ -893,6 +893,8 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
   .content-wrap{padding-bottom:calc(32px + env(safe-area-inset-bottom))}
   .ambient,.aurora-background__glow{display:none!important}
   .stat-card:after,.shimmer:after{animation:none!important;opacity:.12}
+  /* Keep touch scrolling on low-power devices off the GPU-heavy blur path. */
+  .app-shell .topbar,.float-card,.assistant-launcher,.assistant-panel,.toast{backdrop-filter:none}
 }
 
 .settings-grid select{height:42px;border:1px solid var(--line);border-radius:9px;background:#111713;color:#ebebeb;padding:0 11px;font-size:14px}

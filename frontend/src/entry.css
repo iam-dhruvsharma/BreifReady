@@ -98,4 +98,5 @@
 @media(max-width:760px){
   .entry-page{min-height:100vh;min-height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
   .entry-atmosphere i,.entry-atmosphere span,.entry-preview-glow{animation:none!important}
+  .entry-preview-card,.entry-auth-card{backdrop-filter:none}
 }
