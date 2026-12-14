@@ -2286,10 +2286,14 @@ function EditableDocument({ html, onSave, ariaLabel }) {
     }
     const nextHtml = serialize();
     setSaveState("saving");
-    isDirtyRef.current = false;
-    setDirty(false);
     try {
       await onSave(nextHtml);
+      // Keep the editor marked dirty until persistence completes. The parent
+      // updates project state during the save; clearing this first lets the
+      // html-sync effect replace the live contentEditable DOM, resetting the
+      // caret and jumping the report back to the top while typing.
+      isDirtyRef.current = false;
+      setDirty(false);
       showSavedFeedback();
     } catch (error) {
       isDirtyRef.current = true;
@@ -2326,7 +2330,6 @@ function EditableDocument({ html, onSave, ariaLabel }) {
       aria-label={ariaLabel}
       aria-multiline="true"
       onInput={handleInput}
-      onChange={handleInput}
       onBlur={save}
       dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(html) }}
     />
