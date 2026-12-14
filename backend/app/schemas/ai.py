@@ -209,6 +209,10 @@ class GenerateBriefRequest(BaseModel):
         max_length=50,
         description="Optional raw clarification Q&A pairs to incorporate into brief generation.",
     )
+    initial_brief: Annotated[str, StringConstraints(max_length=50_000)] = Field(
+        default="",
+        description="Editable initial-draft context to carry into the final brief generation round.",
+    )
     persist: bool = Field(
         default=False,
         description="Whether to persist the generated brief and checklist to project_briefs.",

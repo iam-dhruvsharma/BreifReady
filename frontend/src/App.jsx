@@ -215,10 +215,26 @@ function backendProjectToUi(project) {
   const savedClarifications = project.project_clarifications?.questions;
   const legacyOverview = "No project overview was returned by the available analysis.";
   const savedBody = typeof savedBrief?.body === "string" ? savedBrief.body : "";
-  const fallbackOverview = projectOverviewFallback({ request: project.original_request });
-  const repairedBody = savedBody.includes(legacyOverview) && fallbackOverview
-    ? savedBody.replaceAll(legacyOverview, fallbackOverview)
+  const initialBody = typeof savedBrief?.initial_body === "string" && savedBrief.initial_body.trim()
+    ? savedBrief.initial_body
     : savedBody;
+  const finalBody = typeof savedBrief?.final_body === "string" && savedBrief.final_body.trim()
+    ? savedBrief.final_body
+    : savedBody;
+  const fallbackOverview = projectOverviewFallback({ request: project.original_request });
+  const repair = (body) => body.includes(legacyOverview) && fallbackOverview
+    ? body.replaceAll(legacyOverview, fallbackOverview)
+    : body;
+  const repairedInitialBody = repair(initialBody);
+  const repairedFinalBody = repair(finalBody);
+  const initialChecklist = Array.isArray(savedBrief?.initial_checklist) && savedBrief.initial_checklist.length
+    ? savedBrief.initial_checklist
+    : (Array.isArray(savedBrief?.checklist) ? savedBrief.checklist : []);
+  const finalChecklist = Array.isArray(savedBrief?.final_checklist) && savedBrief.final_checklist.length
+    ? savedBrief.final_checklist
+    : (Array.isArray(savedBrief?.checklist) ? savedBrief.checklist : []);
+  const uiFindings = requirements.map(toUiFinding);
+  const toUiDeliverables = (items) => items.map((item, index) => ({ id: `saved-${index}`, title: item.text || "", completed: Boolean(item.checked), source: "custom" }));
   return {
     id: project.id,
     remote: true,
@@ -231,12 +247,26 @@ function backendProjectToUi(project) {
     progress: 0,
     category: "Saved brief",
     request: project.original_request,
-    analysis: requirements.length ? requirements.map(toUiFinding) : null,
+    analysis: requirements.length ? uiFindings : null,
     briefData: null,
-    initialDraft: repairedBody ? { html: repairedBody, createdAt: project.created_at } : null,
-    finalDraft: repairedBody ? { html: repairedBody, createdAt: project.created_at } : null,
-    deliverables: Array.isArray(savedBrief?.checklist)
-      ? savedBrief.checklist.map((item, index) => ({ id: `saved-${index}`, title: item.text || "", completed: Boolean(item.checked), source: "custom" }))
+    initialDraft: repairedInitialBody ? {
+      html: repairedInitialBody,
+      createdAt: project.created_at,
+      data: {
+        projectName: project.title,
+        clientName: "Client not specified",
+        overview: fallbackOverview,
+        objectives: [],
+        scope: [],
+        deliverables: toUiDeliverables(initialChecklist),
+        requirements: uiFindings,
+        timeline: "",
+        budget: "",
+      },
+    } : null,
+    finalDraft: repairedFinalBody ? { html: repairedFinalBody, createdAt: project.created_at } : null,
+    deliverables: finalChecklist.length
+      ? toUiDeliverables(finalChecklist)
       : [],
     questions: Array.isArray(savedClarifications) ? savedClarifications : [],
     analysisStatus: requirements.length ? "complete" : "pending",
@@ -412,105 +442,68 @@ function projectOverviewFallback(project) {
   return overview.length > 360 ? `${overview.slice(0, 357).trimEnd()}…` : overview;
 }
 
-function createInitialDraftHtml(project, requirements, questions, deliverables, preferences = {}) {
+function checklistDocumentList(deliverables) {
+  const items = Array.isArray(deliverables) ? deliverables.filter((item) => item?.title?.trim()) : [];
+  return `<ul class="document-checklist" data-document-list="deliverables">${items.map((item) => `<li data-deliverable-id="${escapeHtml(item.id)}" data-deliverable-source="${escapeHtml(item.source || "custom")}"><input type="checkbox"${item.completed ? " checked" : ""} aria-label="Mark ${escapeHtml(item.title)} complete"> <span data-deliverable-title>${escapeHtml(item.title)}</span></li>`).join("")}</ul>${items.length ? "" : `<p class="document-muted">No confirmed deliverables have been added yet.</p>`}`;
+}
+
+function syncDocumentDeliverables(html, deliverables) {
+  if (!html) return html;
+  const parsed = new DOMParser().parseFromString(sanitizeDocumentHtml(html), "text/html");
+  const list = parsed.querySelector('[data-document-list="deliverables"]');
+  if (!list) return parsed.body.innerHTML;
+  const replacement = new DOMParser().parseFromString(checklistDocumentList(deliverables), "text/html");
+  const nextList = replacement.body.querySelector('[data-document-list="deliverables"]');
+  if (nextList) list.replaceWith(nextList);
+  return parsed.body.innerHTML;
+}
+
+function confirmedDeliverables(requirements, existing = []) {
+  const previous = new Map((existing || []).map((item) => [String(item.title || "").trim().toLowerCase(), item]));
+  return requirements
+    .filter((finding) => finding.status === "Confirmed" && finding.title?.trim())
+    .map((finding, index) => {
+      const title = finding.title.trim();
+      const old = previous.get(title.toLowerCase());
+      return { id: old?.id || `analysis-deliverable-${index}`, title, completed: Boolean(old?.completed), source: "analysis" };
+    });
+}
+
+function createBriefDocumentHtml(project, requirements, questions, deliverables, stage, preferences = {}) {
   const data = project?.briefData || {};
-  const showSourceQuotes = preferences.showSourceQuotes !== false;
   const date = project?.createdAt ? new Date(project.createdAt).toLocaleDateString() : "Not provided";
-  const overview = data.description?.trim() || projectOverviewFallback(project);
-  const timeline = data.timeline?.trim() || getConfirmedAnalysisValue(requirements, /timeline|deadline|launch|schedule|date/i);
-  const unclearTimeline = getUnclearAnalysisEvidence(requirements, /timeline|deadline|launch|schedule|date/i);
-  const budget = data.budget?.trim() || getConfirmedAnalysisValue(requirements, /budget|cost|price|fee|spend/i);
-  const scope = data.scope || [];
-  const draftData = { ...data, description: overview };
-  return `<header class="document-top"><div class="document-brand">BRIEF<span>READY</span></div><span>INITIAL PROJECT DRAFT</span></header>
-    <h1 data-project-field="name">${escapeHtml(project?.name || "Project brief")}</h1>
-    <p class="document-subtitle">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
-    <div class="document-rule"></div>
-    <h2>Project Information</h2><table><tbody><tr><th>Project</th><td data-project-field="name">${escapeHtml(project?.name || "Not provided")}</td></tr><tr><th>Client</th><td data-project-field="client">${escapeHtml(project?.client || "Not provided")}</td></tr><tr><th>Date</th><td>${escapeHtml(date)}</td></tr></tbody></table>
-    ${showSourceQuotes ? `<h2>Original Client Message</h2><p class="document-source">${escapeHtml(project?.request || "No original client message is available.")}</p>` : ""}
-    <h2>Project Overview</h2><p data-document-field="overview">${escapeHtml(overview || "To be confirmed from the original client request.")}</p>
-    <h2>Confirmed Requirements</h2>${requirementDocumentList(requirements, ["Confirmed"], preferences)}
-    <h2>Unclear Requirements</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}
-    <h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}
-    <h2>Project Objectives</h2><ul data-document-list="objectives">${(data.objectives || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
-    <h2>Scope of Work</h2>${scope.length ? `<ul data-document-list="scope">${scope.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : `<ul data-document-list="scope"></ul><p class="document-muted">No scope items were returned by the available analysis.</p>`}
-    ${requirements.some((finding) => finding.status !== "Confirmed") ? `<p class="document-muted"><strong>Scope still needing clarification:</strong></p><ul>${requirements.filter((finding) => finding.status !== "Confirmed").map((finding) => `<li>${escapeHtml(finding.title)} — ${escapeHtml(finding.detail)}</li>`).join("")}</ul>` : ""}
-    <h2>Expected Deliverables</h2>${deliverables.length ? `<ul class="document-checklist" data-document-list="deliverables">${deliverables.map((item) => `<li data-deliverable-id="${escapeHtml(item.id)}" data-deliverable-source="${escapeHtml(item.source || "custom")}"><input type="checkbox"${item.completed ? " checked" : ""}> <span data-deliverable-title>${escapeHtml(item.title || "Add a deliverable")}</span></li>`).join("")}</ul>` : `<ul class="document-checklist" data-document-list="deliverables"></ul><p class="document-muted">No deliverables were returned by the available analysis.</p>`}
-    <h2>Timeline and Milestones</h2><p data-document-field="timeline">${escapeHtml(timeline || (unclearTimeline ? `Needs clarification: ${unclearTimeline}` : "Not provided — to be confirmed."))}</p>
-    <h2>Budget and Commercial Details</h2><p data-document-field="budget">${escapeHtml(budget || "Not provided — to be confirmed.")}</p>
-    <h2>Clarification Questions</h2>${questionDocumentList(questions, { includeAnswers: false })}
-    <h2>To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, draftData)}
-    <footer class="document-signoff"><span>BRIEFREADY / INITIAL DRAFT</span><span>EDIT AND SAVE BEFORE SHARING</span></footer>`;
+  const overview = data.description?.trim() || projectOverviewFallback(project) || "To be confirmed from the original client request.";
+  const briefData = { ...data, description: overview };
+  const includeAnswers = stage === "final";
+  const title = stage === "final" ? "FINAL PROJECT BRIEF" : "INITIAL PROJECT DRAFT";
+  return `<header class="document-top"><div class="document-brand">BRIEF<span>READY</span></div><span>${title}</span></header>
+    <section data-document-section="overview"><h2>Project Overview</h2>
+      <h1 data-document-fixed="true" contenteditable="false">${escapeHtml(project?.name || "Project brief")}</h1>
+      <p class="document-subtitle" data-document-fixed="true" contenteditable="false">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
+      <p data-document-field="overview" data-document-fixed="true" contenteditable="false">${escapeHtml(overview)}</p>
+      <p class="document-source" data-document-field="original-message" data-document-fixed="true" contenteditable="false"><strong>Original client message</strong><br>${escapeHtml(project?.request || "No original client message is available.")}</p>
+    </section>
+    <section data-document-section="confirmed"><h2>Confirmed Requirements</h2>${requirementDocumentList(requirements, ["Confirmed"], preferences)}</section>
+    <section data-document-section="unclear"><h2>Unclear Requirements</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}</section>
+    <section data-document-section="missing"><h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}</section>
+    <section data-document-section="deliverables"><h2>Deliverable Checklist</h2>${checklistDocumentList(deliverables)}</section>
+    <section data-document-section="questions"><h2>Clarification Questions</h2>${questionDocumentList(questions, { includeAnswers })}</section>
+    <section data-document-section="pending"><h2>Pending Details / To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, briefData)}</section>
+    <footer class="document-signoff"><span>BRIEFREADY / ${stage === "final" ? "FINAL BRIEF" : "INITIAL DRAFT"}</span><span>${stage === "final" ? "REVIEW BEFORE APPROVAL" : "EDIT AND SAVE BEFORE SHARING"}</span></footer>`;
+}
+
+function createInitialDraftHtml(project, requirements, questions, deliverables, preferences = {}) {
+  return createBriefDocumentHtml(project, requirements, questions, deliverables, "initial", preferences);
 }
 
 function createFinalDraftHtml(project, requirements, questions, deliverables, preferences = {}) {
-  const data = project?.briefData || {};
-  const date = project?.createdAt ? new Date(project.createdAt).toLocaleDateString() : "Not provided";
-  const overview = data.description?.trim() || projectOverviewFallback(project);
-  const includedScope = [
-    ...(data.scope || []),
-    ...requirements.filter((finding) => finding.status === "Confirmed").map((finding) => finding.title),
-  ];
-  const targetAudience = data.targetAudience?.trim() || "Not provided — to be confirmed.";
-  const platform = data.platform?.trim() || "Not provided — to be confirmed.";
-  const timelineResponse = getCategoryResponse(questions, "Timeline");
-  const budgetResponse = getCategoryResponse(questions, "Budget");
-  const timelineBase = data.timeline?.trim() || getConfirmedAnalysisValue(requirements, /timeline|deadline|launch|schedule|date/i);
-  const budgetBase = data.budget?.trim() || getConfirmedAnalysisValue(requirements, /budget|cost|price|fee|spend/i);
-  const unclearTimeline = getUnclearAnalysisEvidence(requirements, /timeline|deadline|launch|schedule|date/i);
-  const timelineSource = timelineBase ? "analysis" : timelineResponse ? "response" : unclearTimeline ? "unclear" : "missing";
-  const budgetSource = budgetBase ? "analysis" : budgetResponse ? "response" : "missing";
-  const timeline = timelineBase || timelineResponse?.answer || (unclearTimeline ? `Unclear in original message: ${unclearTimeline}` : "Not provided — to be confirmed.");
-  const budget = budgetBase || budgetResponse?.answer || "Not provided — to be confirmed.";
-  const timelineText = timelineBase ? `Initial analysis: ${timeline}` : timelineResponse ? `Client response (${getQuestionStatus(timelineResponse)}): ${timeline}` : timeline;
-  const budgetText = budgetBase ? `Initial analysis: ${budget}` : budgetResponse ? `Client response (${getQuestionStatus(budgetResponse)}): ${budget}` : budget;
-  const showSourceQuotes = preferences.showSourceQuotes !== false;
-  if (preferences.preferredBriefFormat === "Executive summary") {
-    return `<header class="document-top"><div class="document-brand">BRIEF<span>READY</span></div><span>EXECUTIVE SUMMARY</span></header>
-      <h1>${escapeHtml(project?.name || "Project brief")}</h1>
-      <p class="document-subtitle">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
-      ${project?.generatedBriefBody ? `<section data-ai-generated-brief="true"><h2>AI-Generated Brief Draft</h2>${renderMarkdownToSafeHtml(project.generatedBriefBody)}</section>` : ""}
-      <h2>Project Overview</h2><p>${escapeHtml(overview || "To be confirmed from the original client request.")}</p>
-      <h2>Objectives and Scope</h2>${documentList(data.objectives || [])}${documentList(data.scope?.length ? data.scope : includedScope, "No scope was confirmed in the available project data.")}
-      <h2>Requirements</h2>${requirementDocumentList(requirements, ANALYSIS_STATUSES, preferences)}
-      <h2>Deliverables</h2>${deliverables.length ? `<ul class="document-checklist" data-document-list="deliverables">${deliverables.map((item) => `<li data-deliverable-id="${escapeHtml(item.id)}" data-deliverable-source="${escapeHtml(item.source || "custom")}"><input type="checkbox"${item.completed ? " checked" : ""}> <span data-deliverable-title>${escapeHtml(item.title || "Add a deliverable")}</span></li>`).join("")}</ul>` : `<ul class="document-checklist" data-document-list="deliverables"></ul><p class="document-muted">No deliverables were returned by the available analysis.</p>`}
-      <h2>Timeline and Budget</h2><p><strong>Timeline:</strong> ${escapeHtml(timeline)}</p><p><strong>Budget:</strong> ${escapeHtml(budget)}</p>
-      ${showSourceQuotes ? `<h2>Original Client Message</h2><p class="document-source">${escapeHtml(project?.request || "No original client message is available.")}</p>` : ""}
-      <footer class="document-signoff"><span>BRIEFREADY / EXECUTIVE SUMMARY</span><span>REVIEW BEFORE APPROVAL</span></footer>`;
-  }
-  return `<header class="document-top"><div class="document-brand">BRIEF<span>READY</span></div><span>FINAL PROJECT BRIEF</span></header>
-    <h1>${escapeHtml(project?.name || "Project brief")}</h1>
-    <p class="document-subtitle">Prepared for ${escapeHtml(project?.client || "Client not specified")} · ${escapeHtml(date)}</p>
-    <div class="document-rule"></div>
-    <h2>Project Information</h2><table><tbody><tr><th>Project</th><td>${escapeHtml(project?.name || "Not provided")}</td></tr><tr><th>Client</th><td>${escapeHtml(project?.client || "Not provided")}</td></tr><tr><th>Prepared</th><td>${escapeHtml(new Date().toLocaleDateString())}</td></tr></tbody></table>
-    ${showSourceQuotes ? `<h2>Original Client Message</h2><p class="document-source">${escapeHtml(project?.request || "No original client message is available.")}</p>` : ""}
-    ${project?.generatedBriefBody ? `<section data-ai-generated-brief="true"><h2>AI-Generated Brief Draft</h2>${renderMarkdownToSafeHtml(project.generatedBriefBody)}</section>` : ""}
-    <h2>Final Project Overview</h2><p>${escapeHtml(overview || "To be confirmed from the original client request.")}</p>
-    <h2>Confirmed Requirements</h2>${requirementDocumentList(requirements, ["Confirmed"], preferences)}
-    <h2>Updated Requirements Based on Client Answers</h2>${updatedRequirementList(requirements, questions, preferences)}
-    <h2>Requirements That Remain Unclear</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}
-    <h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}
-    <h2>Final Project Objectives</h2>${documentList(data.objectives || [])}
-    <h2>Final Scope of Work</h2>${documentList(data.scope?.length ? data.scope : includedScope)}
-    <h2>Included Scope</h2>${documentList(includedScope, "No included scope was confirmed in the available project data.")}
-    <h2>Excluded Scope</h2><p>Not specified in the available project data — confirm exclusions before approval.</p>
-    <h2>Expected Deliverables</h2>${deliverables.length ? `<ul class="document-checklist" data-document-list="deliverables">${deliverables.map((item) => `<li data-deliverable-id="${escapeHtml(item.id)}" data-deliverable-source="${escapeHtml(item.source || "custom")}"><input type="checkbox"${item.completed ? " checked" : ""}> <span data-deliverable-title>${escapeHtml(item.title || "Add a deliverable")}</span></li>`).join("")}</ul>` : `<ul class="document-checklist" data-document-list="deliverables"></ul><p class="document-muted">No deliverables were returned by the available analysis.</p>`}
-    <h2>Target Audience and Platform</h2><table><tbody><tr><th>Target audience</th><td>${escapeHtml(targetAudience)}</td></tr><tr><th>Platform</th><td>${escapeHtml(platform)}</td></tr></tbody></table>
-    <h2>Technical Requirements</h2>${documentList(data.technicalRequirements || [])}
-    <h2>Timeline and Milestones</h2><p data-live-field="timeline" data-live-source="${timelineSource}" data-live-value="${escapeHtml(timelineText)}">${escapeHtml(timelineText)}</p>
-    <h2>Budget and Commercial Details</h2><p data-live-field="budget" data-live-source="${budgetSource}" data-live-value="${escapeHtml(budgetText)}">${escapeHtml(budgetText)}</p>
-    <h2>Complete Clarification Questions and Client Answers</h2>${questionDocumentList(questions, { includeAnswers: true })}
-    <h2>Pending Clarifications</h2>${pendingClarificationList(questions)}
-    <h2>To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, data)}
-    <h2>Project Readiness and Next Steps</h2><p>${requirements.some((finding) => finding.status !== "Confirmed") || questions.some((question) => getQuestionStatus(question) !== "Answered") ? "Project readiness is pending. Review every open requirement and clarification before agreeing the final scope." : "Review the brief with the client and confirm scope, timeline, budget, and deliverables before work begins."}</p>
-    <h2>Client Approval Status</h2><p>Pending — no client approval has been recorded.</p>
-    <footer class="document-signoff"><span>BRIEFREADY / PROJECT WORKSPACE</span><span>REVIEW BEFORE APPROVAL</span></footer>`;
+  return createBriefDocumentHtml(project, requirements, questions, deliverables, "final", preferences);
 }
 
 function sanitizeDocumentHtml(html) {
   const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
   const allowedTags = new Set(["ARTICLE", "HEADER", "FOOTER", "SECTION", "DIV", "SPAN", "H1", "H2", "H3", "H4", "P", "STRONG", "EM", "SMALL", "UL", "OL", "LI", "BLOCKQUOTE", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "INPUT", "BR"]);
-  const allowedAttributes = new Set(["class", "data-ai-generated-brief", "data-question-list", "data-question-id", "data-question-text", "data-question-rationale", "data-question-answer", "data-question-status", "data-project-field", "data-document-field", "data-document-list", "data-deliverable-id", "data-deliverable-source", "data-deliverable-title", "data-finding-id", "data-finding-title", "data-finding-status", "data-finding-detail", "data-finding-evidence", "data-live-responses", "data-live-response", "data-live-no-response", "data-live-pending", "data-live-confirmations", "data-live-question-id", "data-live-finding-id", "data-live-missing-field", "data-live-field", "data-live-source", "data-live-value", "type", "checked", "aria-label"]);
+  const allowedAttributes = new Set(["class", "contenteditable", "data-document-fixed", "data-document-section", "data-ai-generated-brief", "data-question-list", "data-question-id", "data-question-text", "data-question-rationale", "data-question-answer", "data-question-status", "data-project-field", "data-document-field", "data-document-list", "data-deliverable-id", "data-deliverable-source", "data-deliverable-title", "data-finding-id", "data-finding-title", "data-finding-status", "data-finding-detail", "data-finding-evidence", "data-live-responses", "data-live-response", "data-live-no-response", "data-live-pending", "data-live-confirmations", "data-live-question-id", "data-live-finding-id", "data-live-missing-field", "data-live-field", "data-live-source", "data-live-value", "type", "checked", "aria-label"]);
   Array.from(parsed.body.querySelectorAll("*")).forEach((element) => {
     if (!allowedTags.has(element.tagName)) {
       element.replaceWith(...Array.from(element.childNodes));
@@ -584,9 +577,12 @@ function readInitialDraftData(html, originalData) {
   }).filter((item) => item.title) : originalData.deliverables;
   return {
     ...originalData,
-    projectName: readProjectField("name", originalData.projectName),
-    clientName: readProjectField("client", originalData.clientName),
-    overview: readField("overview", originalData.overview),
+    // Project identity, overview, and the original message are deliberately
+    // fixed in both stages.  The remaining sections are the editable working
+    // copy and are parsed back into the project state below.
+    projectName: originalData.projectName,
+    clientName: originalData.clientName,
+    overview: originalData.overview,
     objectives: readList("objectives", originalData.objectives),
     scope: readList("scope", originalData.scope),
     deliverables: editedDeliverables,
@@ -1134,10 +1130,10 @@ function App() {
       if (project?.id !== projectId) return project;
       const currentDeliverables = Array.isArray(project.deliverables) ? project.deliverables : [];
       const previousGenerated = new Map(currentDeliverables.filter((item) => item.source === "analysis").map((item) => [item.title, item]));
-      const generatedDeliverables = briefData.deliverables.map((title, index) => {
-        const previous = previousGenerated.get(title);
-        return { id: previous?.id || `analysis-deliverable-${index}`, title, completed: previous?.completed || false, source: "analysis" };
-      });
+      const generatedDeliverables = confirmedDeliverables(findings, currentDeliverables).map((item) => ({
+        ...item,
+        completed: previousGenerated.get(item.title)?.completed || item.completed,
+      }));
       const customDeliverables = currentDeliverables.filter((item) => item.source !== "analysis");
       return {
         ...project,
@@ -1171,6 +1167,34 @@ function App() {
     setActiveProject((project) => project?.id === projectId ? { ...project, ...changes } : project);
     setProjects((old) => old.map((project) => project.id === projectId ? { ...project, ...changes } : project));
   }, []);
+
+  const updateDeliverables = useCallback((projectId, update, stage = "final") => {
+    if (projectId === null || projectId === undefined) return;
+    const apply = (project) => {
+      if (project?.id !== projectId) return project;
+      const current = Array.isArray(project.deliverables) ? project.deliverables : [];
+      const next = typeof update === "function" ? update(current) : update;
+      return {
+        ...project,
+        deliverables: next,
+        initialDraft: project.initialDraft?.html ? { ...project.initialDraft, html: syncDocumentDeliverables(project.initialDraft.html, next) } : project.initialDraft,
+        finalDraft: project.finalDraft?.html ? { ...project.finalDraft, html: syncDocumentDeliverables(project.finalDraft.html, next) } : project.finalDraft,
+      };
+    };
+    setActiveProject(apply);
+    setProjects((old) => old.map(apply));
+    const currentProject = activeProject?.id === projectId ? activeProject : projects.find((project) => project.id === projectId);
+    if (currentProject?.remote && session) {
+      const next = typeof update === "function" ? update(currentProject.deliverables || []) : update;
+      saveRemoteBrief(projectId, {
+        body: stage === "initial"
+          ? syncDocumentDeliverables(currentProject.initialDraft?.html || "", next)
+          : syncDocumentDeliverables(currentProject.finalDraft?.html || "", next),
+        checklist: (next || []).filter((item) => item?.title?.trim()).map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) })),
+        stage,
+      }).catch((error) => notify(error.message || "Checklist changes could not be saved."));
+    }
+  }, [activeProject, projects, session]);
 
   const generateInitialDraft = () => {
     if (!activeProject || !Array.isArray(activeProject.analysis)) {
@@ -1221,7 +1245,7 @@ function App() {
     navigate("brief");
   };
 
-  const saveEditableDocument = (key, html) => {
+  const saveEditableDocument = async (key, html) => {
     if (!activeProject) return;
     const safeHtml = sanitizeDocumentHtml(html);
     const updatedQuestions = questionsFromDocumentHtml(safeHtml, questions, key === "finalDraft");
@@ -1243,6 +1267,17 @@ function App() {
         initialDraft: { ...activeProject.initialDraft, html: savedHtml, data: normalizedData, updatedAt: new Date().toISOString() },
       };
       updateBriefProject(activeProject.id, projectChanges);
+      if (activeProject.remote && session) {
+        try {
+          await saveRemoteBrief(activeProject.id, {
+            body: savedHtml,
+            checklist: normalizedData.deliverables.map((item) => ({ text: item.title, checked: Boolean(item.completed) })),
+            stage: "initial",
+          });
+        } catch (error) {
+          notify(error.message || "The initial draft could not be saved to your workspace.");
+        }
+      }
     } else {
       updateBriefProject(activeProject.id, {
         finalDraft: { ...activeProject.finalDraft, html: safeHtml, updatedAt: new Date().toISOString() },
@@ -1273,7 +1308,7 @@ function App() {
       .map((item) => ({ text: item.title.trim(), checked: Boolean(item.completed) }));
     try {
       if (project?.remote) {
-        await saveRemoteBrief(projectId, { body, checklist });
+        await saveRemoteBrief(projectId, { body, checklist, stage: "final" });
         await saveClarifications(projectId, questions);
       }
       const update = (item) => item.id === projectId
@@ -1365,6 +1400,7 @@ function App() {
         items: finalFindings,
         clarification_notes: clarificationNotes,
         clarifications: answered,
+        initial_brief: project.initialDraft?.html || "",
         persist: false,
       });
       const briefProvider = readAiProvider(result);
@@ -1374,27 +1410,38 @@ function App() {
       const requirements = finalFindings.map(toUiFinding);
       const currentDeliverables = project.deliverables || [];
       const existingByTitle = new Map(currentDeliverables.map((item) => [String(item.title || "").trim().toLowerCase(), item]));
-      const generatedDeliverables = result.brief.checklist.map((item, index) => {
-        if (!item || typeof item.text !== "string" || !item.text.trim()) throw new Error(`Generated checklist item ${index + 1} is invalid.`);
-        const previous = existingByTitle.get(item.text.trim().toLowerCase());
-        return {
-          id: previous?.id || `ai-deliverable-${index}-${Date.now()}`,
-          title: item.text.trim(),
-          completed: previous?.completed || Boolean(item.checked),
-          source: previous?.source || "analysis",
-        };
-      });
+      // The checklist is derived from confirmed findings only.  The model's
+      // prose is still useful for provider status, but it cannot turn an
+      // unclear or missing requirement into a deliverable.
+      const generatedDeliverables = confirmedDeliverables(requirements, currentDeliverables);
       const generatedTitles = new Set(generatedDeliverables.map((item) => item.title.toLowerCase()));
       const preservedCustom = currentDeliverables.filter((item) => item.source !== "analysis" && !generatedTitles.has(String(item.title || "").trim().toLowerCase()));
+      const finalData = project.initialDraft?.data || createInitialDraftData(project, requirements, currentDeliverables);
+      const finalProject = {
+        ...project,
+        analysis: requirements,
+        briefData: {
+          ...project.briefData,
+          description: finalData.overview,
+          objectives: finalData.objectives,
+          scope: finalData.scope,
+          timeline: finalData.timeline,
+          budget: finalData.budget,
+        },
+      };
+      const finalDeliverables = [...generatedDeliverables, ...preservedCustom];
       updateBriefProject(project.id, {
         analysis: requirements,
         generatedBriefBody: result.brief.body,
         briefProvider,
         latestAiProvider: resolutionProvider || briefProvider,
-        finalDraft: project.finalDraft?.html
-          ? { ...project.finalDraft, html: mergeGeneratedBriefIntoHtml(project.finalDraft.html, result.brief.body), updatedAt: new Date().toISOString() }
-          : project.finalDraft,
-        deliverables: [...generatedDeliverables, ...preservedCustom],
+        finalDraft: {
+          ...(project.finalDraft || {}),
+          html: createFinalDraftHtml(finalProject, requirements, questions, finalDeliverables, settings),
+          updatedAt: new Date().toISOString(),
+          sourceDraftUpdatedAt: project.initialDraft?.updatedAt || project.initialDraft?.createdAt,
+        },
+        deliverables: finalDeliverables,
         analysisStatus: "complete",
         briefStatus: "Draft",
       });
@@ -1577,10 +1624,10 @@ function App() {
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onExample={(example) => { setProjectName(example.projectName); setClientName(example.clientName); setRequest(example.request); }} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onInitialDraft={generateInitialDraft} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
-          {page === "initialDraft" && <InitialDraft project={activeProject} onSave={(html) => saveEditableDocument("initialDraft", html)} onBack={() => navigate("analysis")} onQuestions={() => navigate("questions")}/>}
+          {page === "initialDraft" && <InitialDraft project={activeProject} deliverables={activeProject?.deliverables || []} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "initial")} onSave={(html) => saveEditableDocument("initialDraft", html)} onBack={() => navigate("analysis")} onQuestions={() => navigate("questions")}/>}
           {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} onGenerateQuestions={generateAiQuestions} aiWorkflow={aiWorkflow} onBrief={generateAiBrief}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
-          {page === "brief" && <FinalBrief project={activeProject} requirements={activeProject?.initialDraft?.data?.requirements || requirements} questions={questions} deliverables={activeProject?.initialDraft?.data?.deliverables || deliverables} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
+          {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "final")} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
           {page === "help" && <HelpCenter onNavigate={navigate}/>}
           </div>
@@ -2089,7 +2136,20 @@ function EditableDocument({ html, onSave, ariaLabel }) {
   </>;
 }
 
-function InitialDraft({ project, onSave, onBack, onQuestions }) {
+function ChecklistEditor({ deliverables, onChange, label = "Manage deliverables" }) {
+  const add = () => onChange([...(deliverables || []), { id: `custom-deliverable-${Date.now()}`, title: "", completed: false, source: "custom" }]);
+  return <section className="checklist-editor surface-card" aria-label={label}>
+    <div className="checklist-editor-heading"><div><strong>{label}</strong><small>Only confirmed requirements are generated automatically. Add any agreed custom output here.</small></div><button type="button" className="add-deliverable-button" onClick={add}><Plus size={14}/> Add deliverable</button></div>
+    {(deliverables || []).map((item, index) => <div className="checklist-editor-row" key={item.id || index}>
+      <input type="checkbox" checked={Boolean(item.completed)} onChange={(event) => onChange(deliverables.map((current) => current.id === item.id ? { ...current, completed: event.target.checked } : current))} aria-label={`Mark deliverable ${index + 1} complete`} />
+      <input type="text" value={item.title || ""} placeholder="Describe a deliverable" onChange={(event) => onChange(deliverables.map((current) => current.id === item.id ? { ...current, title: event.target.value } : current))} aria-label={`Deliverable ${index + 1}`} />
+      <button type="button" className="deliverable-remove" onClick={() => onChange(deliverables.filter((current) => current.id !== item.id))} aria-label={`Remove deliverable ${index + 1}`}><X size={14}/></button>
+    </div>)}
+    {!deliverables?.length && <p className="document-muted">No deliverables yet. Add one after reviewing the confirmed requirements.</p>}
+  </section>;
+}
+
+function InitialDraft({ project, onSave, onBack, onQuestions, deliverables, onDeliverablesChange }) {
   const draftHtml = project?.initialDraft?.html;
   return <>
     <button className="back-link" type="button" onClick={onBack}><ArrowLeft size={15}/> Back to Review Requirements</button>
@@ -2099,7 +2159,7 @@ function InitialDraft({ project, onSave, onBack, onQuestions }) {
       description="An editable A4 draft from the original client message and completed requirement analysis. Clarification questions are included without client answers."
       action={<span className="brief-status-indicator"><i/>Saved on this device</span>}
     />
-    {draftHtml ? <EditableDocument html={draftHtml} onSave={onSave} ariaLabel="Editable initial project draft"/> : <div className="surface-card analysis-state-card"><AlertCircle size={18}/><div><strong>No initial draft has been generated.</strong><p>Complete the requirement analysis, then generate the draft from Review Requirements.</p></div></div>}
+    {draftHtml ? <><ChecklistEditor deliverables={deliverables} onChange={onDeliverablesChange}/><EditableDocument html={draftHtml} onSave={onSave} ariaLabel="Editable initial project draft"/></> : <div className="surface-card analysis-state-card"><AlertCircle size={18}/><div><strong>No initial draft has been generated.</strong><p>Complete the requirement analysis, then generate the draft from Review Requirements.</p></div></div>}
     <div className="document-actions">
       <Button variant="outline" onClick={() => window.print()} icon={FileText}>Export A4 PDF</Button>
       <Button onClick={onQuestions} icon={ArrowRight}>Continue to Clarification Questions</Button>
@@ -2132,7 +2192,7 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
       eyebrow="STAGE 02 / CLARIFICATION RESPONSES"
       title="Clarification Questions"
       description="Record the real responses received from your client. Answers are never generated automatically."
-      action={<Button variant="outline" onClick={() => window.print()} icon={FileText}>Export A4 PDF</Button>}
+      action={<span className="brief-status-indicator"><i/>Review before final brief</span>}
     />
     <div className="questions-project-name"><span>PROJECT</span><strong>{project?.name || "Untitled brief"}</strong></div>
     <div className="print-document-heading"><strong>Clarification Questions</strong><span>{project?.name || "Untitled brief"} · {questions.length} total questions</span></div>
@@ -2334,7 +2394,7 @@ function LegacyFinalBrief({ project, requirements, questions, deliverables, onUp
   </>;
 }
 
-function FinalBrief({ project, requirements, questions, deliverables, onDocumentSave, onBack, onSave }) {
+function FinalBrief({ project, requirements, questions, deliverables, onDocumentSave, onBack, onSave, onDeliverablesChange }) {
   const analysisReady = Array.isArray(project?.analysis);
   const briefData = project?.initialDraft?.data ? {
     ...project.briefData,
@@ -2370,7 +2430,7 @@ function FinalBrief({ project, requirements, questions, deliverables, onDocument
     <div className="brief-toolbar"><span><FileCheck2 size={15}/> PROJECT BRIEF / {isReady ? "READY FOR REVIEW" : "DRAFT"}</span><span className="draft-label">{answeredCount} of {questions.length} questions answered</span></div>
     {project?.briefProvider?.notice?.text && <div className={`ai-provider-notice${project.briefProvider.provider !== "ai" ? " is-unverified" : ""}`} role="status">{project.briefProvider.notice.text}</div>}
     {analysisReady
-      ? <EditableDocument html={documentHtml} onSave={onDocumentSave} ariaLabel="Editable final project brief"/>
+      ? <><ChecklistEditor deliverables={deliverables} onChange={onDeliverablesChange}/><EditableDocument html={documentHtml} onSave={onDocumentSave} ariaLabel="Editable final project brief"/></>
       : <div className="surface-card analysis-state-card"><AlertCircle size={18}/><div><strong>Requirement analysis is not complete.</strong><p>Complete the actual project analysis before creating a final brief.</p></div></div>}
     <div className="final-brief-actions">
       <span>{canMarkReady ? "All requirements are confirmed and all clarification questions are answered." : "Open, missing, or unanswered details remain. Keep them under To Be Confirmed."}</span>

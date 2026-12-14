@@ -74,7 +74,7 @@ async def read_project(request: Request, token: Token, project_id: UUID) -> Any:
             "projects",
             params={
                 "id": f"eq.{project_id}",
-                "select": "id,title,original_request,created_at,requirements(id,sort_order,description,status,source_quote),project_briefs(body,checklist)",
+                "select": "id,title,original_request,created_at,requirements(id,sort_order,description,status,source_quote),project_briefs(body,checklist,initial_body,initial_checklist,final_body,final_checklist)",
                 "requirements.order": "sort_order.asc",
             },
         )
@@ -103,13 +103,32 @@ async def replace_requirements(
 async def save_brief(
     request: Request, token: Token, project_id: UUID, brief: BriefInput
 ) -> Any:
+    payload = brief.model_dump()
+    stage = payload.pop("stage", "final")
+    if stage == "initial":
+        payload = {
+            "project_id": str(project_id),
+            "initial_body": payload["body"],
+            "initial_checklist": payload["checklist"],
+        }
+        select = "body,checklist,initial_body,initial_checklist,final_body,final_checklist"
+    else:
+        payload = {
+            "project_id": str(project_id),
+            "body": payload["body"],
+            "checklist": payload["checklist"],
+            "final_body": payload["body"],
+            "final_checklist": payload["checklist"],
+        }
+        select = "body,checklist,initial_body,initial_checklist,final_body,final_checklist"
     rows = await supabase_request(
         request,
         token,
         "POST",
         "project_briefs",
-        params={"on_conflict": "project_id", "select": "body,checklist"},
-        payload={"project_id": str(project_id), **brief.model_dump()},
+        params={"on_conflict": "project_id", "select": select},
+        payload=payload,
         prefer="resolution=merge-duplicates,return=representation",
     )
-    return _require_first_row(rows)
+    row = _require_first_row(rows)
+    return {"body": row.get("body", ""), "checklist": row.get("checklist", []), "stage": stage}

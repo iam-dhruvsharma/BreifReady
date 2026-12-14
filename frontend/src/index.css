@@ -469,6 +469,8 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 .editable-document{cursor:text}
 .editable-document [contenteditable="false"]{cursor:default}
 .document-actions .button{min-height:38px}
+.checklist-editor{max-width:850px;margin:0 auto 14px;padding:14px 16px;background:rgba(255,255,255,.025);border-color:var(--line)}
+.checklist-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px}.checklist-editor-heading strong{display:block;color:var(--text)}.checklist-editor-heading small{display:block;margin-top:4px;color:var(--muted);font-size:10px}.checklist-editor-row{display:grid;grid-template-columns:20px minmax(0,1fr) 28px;gap:8px;align-items:center;margin-top:8px}.checklist-editor-row input[type="text"]{width:100%;min-height:34px;border:1px solid rgba(255,255,255,.11);border-radius:8px;background:rgba(0,0,0,.14);color:var(--text);padding:8px 10px}.checklist-editor-row input[type="checkbox"]{accent-color:#10b981}.checklist-editor .document-muted{margin:8px 0 0}
 
 @media(max-width:760px){
   .analysis-next-actions{justify-content:stretch;flex-direction:column;width:100%}
@@ -482,10 +484,10 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 @page{size:A4;margin:15mm;@bottom-center{content:"BRIEFREADY  ·  PAGE " counter(page);color:#6b756d;font:8pt Inter,Arial,sans-serif}}
 @media print{
   html,body,#root,.app-shell,.main-area,.content-wrap{width:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important;color:#17221a!important}
-  .sidebar,.topbar,.footer,.ambient,.page-heading,.brief-toolbar,.brief-project-meta,.brief-completion-overview,.back-link,.document-actions,.document-save-state,.final-brief-actions,.analysis-actions,.questions-overview,.questions-section-heading>.button,.clarification-card-top .remove-button,.clarification-card-footer,.toast{display:none!important}
+  .sidebar,.topbar,.footer,.ambient,.page-heading,.brief-toolbar,.brief-project-meta,.brief-completion-overview,.back-link,.document-actions,.document-save-state,.final-brief-actions,.analysis-actions,.questions-overview,.questions-section-heading>.button,.clarification-card-top .remove-button,.clarification-card-footer,.checklist-editor,.toast{display:none!important}
   .content-wrap{max-width:none!important}
   .page-transition{animation:none!important}
-  .a4-document{width:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+  .a4-document{width:100%!important;min-height:0!important;max-height:520mm!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
   .a4-document h1{margin-top:0}
   .a4-document h2{break-after:avoid}
   .a4-document .document-requirement,.a4-document .document-question,.a4-document tr,.a4-document li{break-inside:avoid}

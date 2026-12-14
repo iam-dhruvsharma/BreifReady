@@ -100,13 +100,14 @@ async def _persist_brief(
     request: Request, token: Token, project_id: UUID, brief: BriefInput
 ) -> None:
     """Persist a generated brief and checklist to project_briefs."""
+    brief_payload = brief.model_dump(exclude={"stage"})
     rows = await supabase_request(
         request,
         token,
         "POST",
         "project_briefs",
         params={"on_conflict": "project_id", "select": "body,checklist"},
-        payload={"project_id": str(project_id), **brief.model_dump()},
+        payload={"project_id": str(project_id), **brief_payload, "final_body": brief_payload["body"], "final_checklist": brief_payload["checklist"]},
         prefer="resolution=merge-duplicates,return=representation",
     )
     if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
@@ -318,6 +319,7 @@ async def generate_project_brief(
             original_request=original_request,
             findings=findings,
             clarification_notes=combined_notes,
+            initial_brief=payload.initial_brief,
         )
     except AIWorkflowError as error:
         _raise_ai_http_error(error, request)
