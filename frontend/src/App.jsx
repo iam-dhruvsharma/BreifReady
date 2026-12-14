@@ -274,6 +274,32 @@ function backendProjectToUi(project) {
   };
 }
 
+function projectSummaryToUi(summary) {
+  const createdAt = summary.created_at || new Date().toISOString();
+  return {
+    id: summary.id,
+    remote: true,
+    summaryOnly: true,
+    name: summary.title || "Untitled brief",
+    client: "Client not specified",
+    status: "Draft",
+    updated: "Recently",
+    createdAt,
+    updatedAt: createdAt,
+    progress: 0,
+    category: "Saved brief",
+    request: "",
+    analysis: null,
+    briefData: null,
+    initialDraft: null,
+    finalDraft: null,
+    deliverables: [],
+    questions: [],
+    analysisStatus: "pending",
+    briefStatus: "Draft",
+  };
+}
+
 function getQuestionCategory(finding) {
   const text = `${finding.title} ${finding.detail}`.toLowerCase();
   if (/timeline|deadline|launch|schedule|date/.test(text)) return "Timeline";
@@ -745,7 +771,29 @@ function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [filter, setFilter] = useState("All");
   const signupFlowRef = useRef(null);
+  const projectDetailsRef = useRef(new Map());
   if (!signupFlowRef.current) signupFlowRef.current = createSignupFlow();
+
+  const loadProjectDetails = useCallback((projectId) => {
+    const key = String(projectId);
+    const cached = projectDetailsRef.current.get(key);
+    if (cached) return cached;
+
+    const promise = (async () => {
+      const [record, savedQuestions] = await Promise.all([
+        readProject(projectId),
+        loadClarifications(projectId).catch(() => []),
+      ]);
+      record.project_clarifications = { questions: savedQuestions };
+      return backendProjectToUi(record);
+    })();
+
+    projectDetailsRef.current.set(key, promise);
+    promise.catch(() => {
+      if (projectDetailsRef.current.get(key) === promise) projectDetailsRef.current.delete(key);
+    });
+    return promise;
+  }, []);
 
   useEffect(() => {
     if (!supabase) return undefined;
@@ -780,23 +828,39 @@ function App() {
     }
     let cancelled = false;
     setProjects([]);
+    projectDetailsRef.current.clear();
     setProjectsLoading(true);
     setProjectsLoadError("");
 
     const loadSavedProjects = async () => {
       try {
-        const summaries = await listProjects();
-        const records = await Promise.all((summaries || []).map(async (summary) => {
-          // These requests are independent; running them together avoids making
-          // every saved brief wait for its clarification query in sequence.
-          const [record, savedQuestions] = await Promise.all([
-            readProject(summary.id),
-            loadClarifications(summary.id).catch(() => []),
-          ]);
-          record.project_clarifications = { questions: savedQuestions };
-          return record;
-        }));
-        if (!cancelled) setProjects(records.map(backendProjectToUi));
+        const listedProjects = await listProjects();
+        const summaries = Array.isArray(listedProjects) ? listedProjects : [];
+        if (cancelled) return;
+
+        // Paint the workspace from the cheap list response first. Full brief
+        // records are hydrated in the background so the dashboard never waits
+        // on N+1 detail requests before becoming usable.
+        const safeSummaries = summaries || [];
+        setProjects(safeSummaries.map(projectSummaryToUi));
+        setProjectsLoading(false);
+
+        let cursor = 0;
+        const hydrateWorker = async () => {
+          while (!cancelled) {
+            const summary = safeSummaries[cursor++];
+            if (!summary) return;
+            try {
+              const detail = await loadProjectDetails(summary.id);
+              if (!cancelled) {
+                setProjects((current) => current.map((project) => project.id === detail.id ? detail : project));
+              }
+            } catch {
+              // Keep the lightweight summary visible; opening it will retry.
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, safeSummaries.length) }, hydrateWorker));
       } catch (error) {
         if (!cancelled) {
           const message = error.message || "Saved briefs could not be loaded.";
@@ -926,6 +990,7 @@ function App() {
       return;
     }
     setProjects((old) => old.filter((item) => item.id !== project.id));
+    projectDetailsRef.current.delete(String(project.id));
     setSidebarProjectMenuId(null);
     if (activeProject?.id === project.id) {
       setActiveProject(null);
@@ -1047,18 +1112,28 @@ function App() {
     navigate("request");
   };
 
-  const openProject = (project) => {
+  const openProject = async (project) => {
+    let resolvedProject = project;
+    if (project?.summaryOnly) {
+      try {
+        resolvedProject = await loadProjectDetails(project.id);
+        setProjects((current) => current.map((item) => item.id === resolvedProject.id ? resolvedProject : item));
+      } catch (error) {
+        notify(error.message || "This brief could not be opened. Please try again.");
+        return;
+      }
+    }
     setAiWorkflow({ status: "idle", message: "" });
-    setActiveProject(project);
-    setRequest(project.request || "");
-    setProjectName(project.name || "");
-    setClientName(project.client === "Client not specified" ? "" : project.client || "");
-    const savedQuestions = Array.isArray(project.questions)
-      ? project.questions
-      : Array.isArray(project.analysis) ? questionsFromFindings(project.analysis) : [];
+    setActiveProject(resolvedProject);
+    setRequest(resolvedProject.request || "");
+    setProjectName(resolvedProject.name || "");
+    setClientName(resolvedProject.client === "Client not specified" ? "" : resolvedProject.client || "");
+    const savedQuestions = Array.isArray(resolvedProject.questions)
+      ? resolvedProject.questions
+      : Array.isArray(resolvedProject.analysis) ? questionsFromFindings(resolvedProject.analysis) : [];
     setQuestions(savedQuestions.map((question) => ({
       ...question,
-      sourceFindingTitle: question.sourceFindingTitle || project.analysis?.find((finding) => finding.id === question.sourceFindingId)?.title || "",
+      sourceFindingTitle: question.sourceFindingTitle || resolvedProject.analysis?.find((finding) => finding.id === question.sourceFindingId)?.title || "",
       responseStatus: QUESTION_RESPONSE_STATUSES.includes(question.responseStatus)
         ? question.responseStatus
         : question.answer?.trim() ? "Answered" : "Pending",
@@ -1836,7 +1911,9 @@ function ProjectTable({ projects, onOpen }) {
   return <div className="brief-card-grid">
     {projects.map((p) => {
       const status = getProjectStatusLabel(p);
-      const description = p.briefData?.description?.trim() || p.request?.trim() || "No project description has been added yet.";
+      const description = p.summaryOnly
+        ? "Loading brief details…"
+        : p.briefData?.description?.trim() || p.request?.trim() || "No project description has been added yet.";
       return <article className="brief-project-card surface-card" key={p.id}>
         <div className="brief-card-head"><span className="project-symbol"><FileText size={17}/></span><StatusPill status={status}/></div>
         <h2>{p.name}</h2>
