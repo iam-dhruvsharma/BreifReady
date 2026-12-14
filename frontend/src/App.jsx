@@ -1718,10 +1718,15 @@ function BriefReadyAssistant({ page, project, requirements, questions }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
+  const [nextStepPromptKey, setNextStepPromptKey] = useState(null);
+  const [dismissedPromptKey, setDismissedPromptKey] = useState(null);
   const [messages, setMessages] = useState([
     { role: "assistant", content: "Hey — I’m Briefly. Ask me about this workspace, your brief, or what to clarify next." },
   ]);
   const messagesEndRef = useRef(null);
+  const analysisPromptKey = project?.id
+    ? `${project.id}:${(project.analysis || []).map((item) => `${item.id || item.title}:${item.status || ""}`).join("|")}`
+    : null;
   const context = useMemo(() => ({
     page,
     project_name: project?.name || "",
@@ -1729,6 +1734,21 @@ function BriefReadyAssistant({ page, project, requirements, questions }) {
     requirements: (requirements || []).map((item) => `${item.status}: ${item.title}`).slice(0, 30),
     questions: (questions || []).map((item) => item.text).filter(Boolean).slice(0, 20),
   }), [page, project?.name, project?.request, requirements, questions]);
+
+  useEffect(() => {
+    if (page !== "analysis" || project?.analysisStatus !== "complete" || !analysisPromptKey) return;
+    if (nextStepPromptKey === analysisPromptKey || dismissedPromptKey === analysisPromptKey) return;
+    setOpen(true);
+    setNextStepPromptKey(analysisPromptKey);
+    setMessages((current) => current.some((message) => message.kind === "analysis-next-step" && message.promptKey === analysisPromptKey)
+      ? current
+      : [...current, {
+        role: "assistant",
+        kind: "analysis-next-step",
+        promptKey: analysisPromptKey,
+        content: "Your brief is ready. I can guide you through the next steps and turn unclear items into focused client questions. What would you like to do first?",
+      }]);
+  }, [analysisPromptKey, dismissedPromptKey, nextStepPromptKey, page, project?.analysisStatus]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1739,6 +1759,8 @@ function BriefReadyAssistant({ page, project, requirements, questions }) {
     if (!text || loading) return;
     const nextMessages = [...messages, { role: "user", content: text }];
     setMessages(nextMessages);
+    setNextStepPromptKey(null);
+    if (analysisPromptKey) setDismissedPromptKey(analysisPromptKey);
     setDraft("");
     setLoading(true);
     try {
@@ -1769,7 +1791,11 @@ function BriefReadyAssistant({ page, project, requirements, questions }) {
         {loading && <div className="assistant-message assistant-message-assistant assistant-thinking"><span/><span/><span/></div>}
         <div ref={messagesEndRef}/>
       </div>
-      {messages.length === 1 && <div className="assistant-prompts">
+      {nextStepPromptKey === analysisPromptKey && <div className="assistant-prompts">
+        <button type="button" onClick={() => sendMessage("Which requirements are unclear or missing, and what should I ask the client next?")}>Review unclear items</button>
+        <button type="button" onClick={() => sendMessage("Guide me through the next steps for this brief.")}>Guide my next step</button>
+      </div>}
+      {messages.length === 1 && !nextStepPromptKey && <div className="assistant-prompts">
         <button type="button" onClick={() => sendMessage("What should I clarify next?")}>What should I clarify?</button>
         <button type="button" onClick={() => sendMessage("How does BriefReady help me?")}>How does this work?</button>
       </div>}
