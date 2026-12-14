@@ -107,7 +107,7 @@ async def _persist_brief(
         "POST",
         "project_briefs",
         params={"on_conflict": "project_id", "select": "body,checklist"},
-        payload={"project_id": str(project_id), **brief_payload, "final_body": brief.body, "final_checklist": brief.checklist},
+        payload={"project_id": str(project_id), **brief_payload, "final_body": brief_payload["body"], "final_checklist": brief_payload["checklist"]},
         prefer="resolution=merge-duplicates,return=representation",
     )
     if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
