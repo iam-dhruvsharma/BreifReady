@@ -631,11 +631,31 @@ function syncInitialDraftProjectFields(html, data) {
 
 function questionsFromDocumentHtml(html, currentQuestions, includeCustom = true) {
   const parsed = new DOMParser().parseFromString(sanitizeDocumentHtml(html), "text/html");
+  const prompt = parsed.querySelector("[data-custom-question-prompt]")?.textContent?.trim() || "";
+  const customPromptQuestions = prompt
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const withCustomQuestions = [...currentQuestions];
+  customPromptQuestions.forEach((text, index) => {
+    if (withCustomQuestions.some((question) => question.source === "custom" && question.text?.trim() === text)) return;
+    withCustomQuestions.push({
+      id: `custom-${Date.now()}-${index}`,
+      source: "custom",
+      text,
+      category: "Functionality",
+      rationale: "Added from the initial project draft.",
+      sourceFindingTitle: "Custom question",
+      answer: "",
+      responseStatus: "Pending",
+      sent: false,
+    });
+  });
   const list = parsed.querySelector("[data-question-list]");
-  if (!list) return currentQuestions;
+  if (!list) return withCustomQuestions;
   const nodes = Array.from(list.querySelectorAll("[data-question-id]"));
   const presentIds = new Set(nodes.map((node) => node.getAttribute("data-question-id")));
-  const retained = currentQuestions.filter((question) => (
+  const retained = withCustomQuestions.filter((question) => (
     includeCustom ? presentIds.has(String(question.id)) : question.source === "custom" || presentIds.has(String(question.id))
   ));
   return retained.map((question) => {
@@ -1496,13 +1516,24 @@ function App() {
       let clarificationNotes = [];
       let resolutionProvider = null;
       if (answered.length) {
-        const resolved = await resolveClarificationAnswers(project.id, { answers: answered, items: findings, persist: false });
-        resolutionProvider = readAiProvider(resolved);
-        if (!Array.isArray(resolved.items)) throw new Error("The backend did not return resolved requirements.");
-        clarificationNotes = Array.isArray(resolved.clarification_notes) ? resolved.clarification_notes : [];
-        if (resolutionProvider.provider === "ai") {
-          finalFindings = resolved.items;
-          await saveRequirements(project.id, finalFindings);
+        try {
+          const resolved = await resolveClarificationAnswers(project.id, { answers: answered, items: findings, persist: false });
+          resolutionProvider = readAiProvider(resolved);
+          if (!Array.isArray(resolved.items)) throw new Error("The backend did not return resolved requirements.");
+          clarificationNotes = Array.isArray(resolved.clarification_notes) ? resolved.clarification_notes : [];
+          if (resolutionProvider.provider === "ai") {
+            finalFindings = resolved.items;
+            await saveRequirements(project.id, finalFindings);
+          }
+        } catch (error) {
+          // A clarification-resolution failure should not block the final
+          // brief. The generate endpoint accepts the raw Q&A directly, so
+          // preserve the answers as notes and continue with the grounded
+          // findings from the completed analysis.
+          clarificationNotes = answered.map((answer) => (
+            answer.question ? `${answer.question} -> ${answer.answer}` : answer.answer
+          ));
+          resolutionProvider = null;
         }
       }
 
@@ -2329,6 +2360,7 @@ function EditableDocument({ html, onSave, ariaLabel }) {
       role="textbox"
       aria-label={ariaLabel}
       aria-multiline="true"
+      spellCheck={false}
       onInput={handleInput}
       onBlur={save}
     />
