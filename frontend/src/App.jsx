@@ -1670,7 +1670,7 @@ function App() {
           {page === "projects" && <Projects projects={projects} loading={projectsLoading} loadError={projectsLoadError} onCreate={startNewProject} onOpen={openProject}/>}
           {page === "create" && <CreateProject onSubmit={createProject} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onCancel={() => navigate("dashboard")}/>}
           {page === "request" && <RequestPage request={request} setRequest={setRequest} name={projectName} setName={setProjectName} client={clientName} setClient={setClientName} onExample={(example) => { setProjectName(example.projectName); setClientName(example.clientName); setRequest(example.request); }} onAnalyze={startAnalysis} onBack={() => navigate("dashboard")}/>}
-          {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questionCount={questions.length} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
+          {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questions={questions} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onInitialDraft={generateInitialDraft} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
           {page === "initialDraft" && <InitialDraft project={activeProject} deliverables={activeProject?.deliverables || []} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "initial")} onSave={(html) => saveEditableDocument("initialDraft", html)} onBack={() => navigate("analysis")} onQuestions={() => navigate("questions")}/>}
           {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} aiWorkflow={aiWorkflow} onBrief={generateAiBrief}/>}
@@ -2107,15 +2107,22 @@ function AnalysisResults({ project, onBack, onInitialDraft, onAnalysisResult, on
   </>;
 }
 
-function ProjectOverview({ project, requirements, questionCount, onAnalyze, onQuestions, onBrief }) {
-  const progress = project?.progress ?? 0;
-  const openCount = requirements.filter((item) => item.status !== "Confirmed").length;
+function ProjectOverview({ project, requirements, questions = [], onAnalyze, onQuestions, onBrief }) {
+  const confirmedCount = requirements.filter((item) => item.status === "Confirmed").length;
+  const answeredCount = questions.filter(hasQuestionAnswer).length;
+  const unresolvedRequirementCount = requirements.filter((item) => item.status !== "Confirmed").length;
+  const unansweredQuestionCount = questions.filter((question) => !hasQuestionAnswer(question)).length;
+  const workItems = requirements.length + questions.length;
+  const completedItems = confirmedCount + answeredCount;
+  const progress = workItems ? Math.round((completedItems / workItems) * 100) : 0;
+  const openCount = unresolvedRequirementCount + unansweredQuestionCount;
+  const questionCount = questions.length;
   return <>
     <button className="back-link" onClick={onBrief}><ArrowLeft size={15}/> Project workspace</button>
     <PageHeading eyebrow="PROJECT WORKSPACE" title={<>{project?.name || "Project overview"}</>} description={`${project?.client || "Client"} · Last updated ${project?.updated || "just now"}`} action={<Button onClick={onAnalyze} icon={Sparkles}>Review requirements</Button>}/>
     <div className="overview-grid">
       <div className="surface-card overview-main"><Eyebrow>PROJECT SNAPSHOT</Eyebrow><h2>Move from conversation<br/>to <em>clear decisions.</em></h2><p>Review what is known, identify what needs a decision and prepare a focused client conversation.</p><div className="overview-actions"><button onClick={onAnalyze}><FileCheck2 size={17}/><span><strong>Review requirements</strong><small>Confirmed, unclear and missing details</small></span><ArrowRight size={16}/></button><button onClick={onQuestions}><MessageCircle size={17}/><span><strong>Prepare questions</strong><small>Resolve open decisions with the client</small></span><ArrowRight size={16}/></button><button onClick={onBrief}><ClipboardList size={17}/><span><strong>View final brief</strong><small>Review scope and deliverables</small></span><ArrowRight size={16}/></button></div></div>
-      <div className="surface-card overview-side"><Eyebrow>COMPLETION</Eyebrow><div className="progress-ring" style={{background:`conic-gradient(#10b981 0 ${progress}%,#252c27 ${progress}% 100%)`}}><div><strong>{progress}%</strong><small>progress</small></div></div><div className="ring-legend"><span><i className="legend-green"/> Reviewed</span><span><i className="legend-muted"/> Remaining</span></div><div className="side-divider"/><div className="mini-stat"><span>Requirements</span><strong>{String(requirements.length).padStart(2, "0")}</strong></div><div className="mini-stat"><span>Open decisions</span><strong>{String(openCount).padStart(2, "0")}</strong></div><div className="mini-stat"><span>Questions drafted</span><strong>{String(questionCount).padStart(2, "0")}</strong></div></div>
+      <div className="surface-card overview-side"><Eyebrow>COMPLETION</Eyebrow><div className="progress-ring" style={{background:`conic-gradient(#10b981 0 ${progress}%,#252c27 ${progress}% 100%)`}}><div><strong>{progress}%</strong><small>progress</small></div></div><div className="ring-legend"><span><i className="legend-green"/> Complete</span><span><i className="legend-muted"/> Remaining</span></div><div className="side-divider"/><div className="mini-stat"><span>Requirements confirmed</span><strong>{requirements.length ? `${confirmedCount}/${requirements.length}` : "—"}</strong></div><div className="mini-stat"><span>Open decisions</span><strong>{String(openCount).padStart(2, "0")}</strong></div><div className="mini-stat"><span>Questions drafted</span><strong>{String(questionCount).padStart(2, "0")}</strong></div></div>
     </div>
   </>;
 }
