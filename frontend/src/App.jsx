@@ -663,7 +663,7 @@ function syncDocumentQuestions(html, questions, includeCustom, project = null) {
     // Older saved final briefs may contain only the generated body and have no
     // structured question list. Replace any stale clarification section with
     // the current saved Q&A so answers survive reopen/export as well.
-    parsed.querySelectorAll('[data-document-section="questions"]').forEach((section) => section.remove());
+    parsed.querySelectorAll('[data-document-section="questions"], [data-document-section="pending"], [data-ai-generated-brief]').forEach((section) => section.remove());
     Array.from(parsed.querySelectorAll("section")).forEach((section) => {
       const heading = section.querySelector("h2, h3")?.textContent || "";
       if (/clarification questions/i.test(heading)) section.remove();
@@ -677,6 +677,11 @@ function syncDocumentQuestions(html, questions, includeCustom, project = null) {
     return parsed.body.innerHTML;
   }
   if (!list) return parsed.body.innerHTML;
+  // The final brief already communicates unresolved work through requirement
+  // statuses and the Q&A block. Remove legacy duplicate sections on reopen.
+  if (includeCustom) {
+    parsed.querySelectorAll('[data-document-section="pending"], [data-ai-generated-brief]').forEach((section) => section.remove());
+  }
   const visibleQuestions = includeCustom ? questions : questions.filter((question) => question.source === "analysis");
   list.innerHTML = questionDocumentList(visibleQuestions, { includeAnswers: includeCustom, includeCustom, compactAnswers: includeCustom })
     .replace(/^<div class="document-question-list" data-question-list>|<\/div>$/g, "");
