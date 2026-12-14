@@ -365,6 +365,8 @@ h1 em,h2 em,h3 em{font-style:italic;color:#73ddb0;font-weight:350}
 .question-actions .button{min-height:38px}
 @media(max-width:760px){.questions-project-name{margin-top:-2px}.questions-overview{gap:7px;margin-bottom:25px}.question-stat{min-height:68px;padding:10px}.question-stat>span{font-size:7px}.question-stat strong{font-size:22px}.questions-section-heading{align-items:flex-start;flex-direction:column}.questions-section-heading h2{font-size:25px}.question-heading-actions{width:100%;flex-direction:column}.question-heading-actions>.button{width:100%}.clarification-card{padding:15px}.clarification-fields{grid-template-columns:1fr}.clarification-card-top{gap:6px}.clarification-card-top .status-pill{margin-left:auto}.question-actions{flex-direction:column-reverse}.question-actions .button{width:100%}}
 .brief-questions-list{display:grid;gap:11px}
+.document-custom-question-prompt{margin:14px 0 0;padding:10px 12px;border:1px dashed #b8c7bb;border-radius:7px;color:#657268;font-size:10px;line-height:1.55;min-height:18px}
+.document-custom-question-prompt:empty::before{content:"Add custom questions…";color:#718078;font-style:italic}
 .brief-question-entry{padding:0 0 11px;border-bottom:1px solid #dce1da}
 .brief-question-entry:last-child{padding-bottom:0;border-bottom:0}
 .brief-question-entry strong,.brief-question-entry small{display:block}

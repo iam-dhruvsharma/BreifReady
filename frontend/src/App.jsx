@@ -513,7 +513,7 @@ function createBriefDocumentHtml(project, requirements, questions, deliverables,
     <section data-document-section="unclear"><h2>Unclear Requirements</h2>${requirementDocumentList(requirements, ["Unclear"], preferences)}</section>
     <section data-document-section="missing"><h2>Missing Information</h2>${requirementDocumentList(requirements, ["Missing"], preferences)}</section>
     <section data-document-section="deliverables"><h2>Deliverable Checklist</h2>${checklistDocumentList(deliverables)}</section>
-    <section data-document-section="questions"><h2>${includeAnswers ? "Clarification Questions & Client Answers" : "Clarification Questions"}</h2>${questionDocumentList(questions, { includeAnswers, readOnly: includeAnswers })}</section>
+    <section data-document-section="questions"><h2>${includeAnswers ? "Clarification Questions & Client Answers" : "Clarification Questions"}</h2>${questionDocumentList(questions, { includeAnswers, readOnly: includeAnswers })}${stage === "initial" ? '<p class="document-custom-question-prompt" data-custom-question-prompt contenteditable="true" aria-label="Add custom questions"></p>' : ""}</section>
     ${stage === "initial" ? `<section data-document-section="pending"><h2>Pending Details / To Be Confirmed</h2>${unresolvedDocumentItems(requirements, questions, briefData)}</section>` : ""}
     <footer class="document-signoff"><span>BRIEFREADY / ${stage === "final" ? "FINAL BRIEF" : "INITIAL DRAFT"}</span><span>${stage === "final" ? "REVIEW BEFORE APPROVAL" : "EDIT AND SAVE BEFORE SHARING"}</span></footer>`;
 }
@@ -529,7 +529,7 @@ function createFinalDraftHtml(project, requirements, questions, deliverables, pr
 function sanitizeDocumentHtml(html) {
   const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
   const allowedTags = new Set(["ARTICLE", "HEADER", "FOOTER", "SECTION", "DIV", "SPAN", "H1", "H2", "H3", "H4", "P", "STRONG", "EM", "SMALL", "UL", "OL", "LI", "BLOCKQUOTE", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "INPUT", "BR"]);
-  const allowedAttributes = new Set(["class", "contenteditable", "data-document-fixed", "data-document-section", "data-ai-generated-brief", "data-question-list", "data-question-id", "data-question-text", "data-question-rationale", "data-question-answer", "data-question-status", "data-project-field", "data-document-field", "data-document-list", "data-deliverable-id", "data-deliverable-source", "data-deliverable-title", "data-finding-id", "data-finding-title", "data-finding-status", "data-finding-detail", "data-finding-evidence", "data-live-responses", "data-live-response", "data-live-no-response", "data-live-pending", "data-live-confirmations", "data-live-question-id", "data-live-finding-id", "data-live-missing-field", "data-live-field", "data-live-source", "data-live-value", "type", "checked", "aria-label"]);
+  const allowedAttributes = new Set(["class", "contenteditable", "data-document-fixed", "data-document-section", "data-ai-generated-brief", "data-question-list", "data-question-id", "data-question-text", "data-question-rationale", "data-question-answer", "data-question-status", "data-custom-question-prompt", "data-project-field", "data-document-field", "data-document-list", "data-deliverable-id", "data-deliverable-source", "data-deliverable-title", "data-finding-id", "data-finding-title", "data-finding-status", "data-finding-detail", "data-finding-evidence", "data-live-responses", "data-live-response", "data-live-no-response", "data-live-pending", "data-live-confirmations", "data-live-question-id", "data-live-finding-id", "data-live-missing-field", "data-live-field", "data-live-source", "data-live-value", "type", "checked", "aria-label"]);
   Array.from(parsed.body.querySelectorAll("*")).forEach((element) => {
     if (!allowedTags.has(element.tagName)) {
       element.replaceWith(...Array.from(element.childNodes));
@@ -1563,19 +1563,6 @@ function App() {
     }
   };
 
-  const addQuestion = () => {
-    setQuestions((old) => [...old, {
-      id: `custom-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      source: "custom",
-      text: "",
-      category: "Functionality",
-      rationale: "",
-      answer: "",
-      responseStatus: "Pending",
-      sent: false,
-    }]);
-  };
-
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "request", label: "Create New Brief", icon: Plus },
@@ -1736,7 +1723,7 @@ function App() {
           {page === "overview" && <ProjectOverview project={activeProject} requirements={requirements} questions={questions} onAnalyze={() => navigate("analysis")} onQuestions={() => navigate(activeProject?.initialDraft?.html ? "questions" : "analysis")} onBrief={openFinalBrief}/>}
           {page === "analysis" && <AnalysisResults project={activeProject} onBack={() => navigate("request")} onInitialDraft={generateInitialDraft} onAnalysisResult={saveAnalysisResult} onAnalysisStatus={saveAnalysisStatus}/>}
           {page === "initialDraft" && <InitialDraft project={activeProject} deliverables={activeProject?.deliverables || []} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "initial")} onSave={(html) => saveEditableDocument("initialDraft", html)} onBack={() => navigate("analysis")} onQuestions={() => navigate("questions")}/>}
-          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} addQuestion={addQuestion} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} aiWorkflow={aiWorkflow} onBrief={generateAiBrief}/>}
+          {page === "questions" && <Questions project={activeProject} questions={questions} setQuestions={setQuestions} onBack={() => navigate(activeProject?.initialDraft ? "initialDraft" : "analysis")} onSave={() => saveQuestions(activeProject?.id)} aiWorkflow={aiWorkflow} onBrief={generateAiBrief}/>}
           {page === "client" && <ClientPortal questions={questions} setQuestions={setQuestions} notify={notify}/>}
           {page === "brief" && <FinalBrief project={activeProject} requirements={requirements} questions={questions} deliverables={deliverables} onDeliverablesChange={(next) => updateDeliverables(activeProject?.id, next, "final")} onDocumentSave={(html) => saveEditableDocument("finalDraft", html)} onBack={() => navigate("questions")} onSave={() => saveBrief(activeProject?.id)}/>}
           {page === "settings" && <SettingsPage settings={settings} setSettings={setSettings} notify={notify}/>}
@@ -2380,7 +2367,7 @@ function InitialDraft({ project, onSave, onBack, onQuestions, deliverables, onDe
 
 const QUESTION_CATEGORIES = ["Timeline", "Budget", "Design", "Functionality", "Content", "Technical Requirements"];
 
-function Questions({ project, questions, setQuestions, addQuestion, onBack, onBrief, onSave, aiWorkflow }) {
+function Questions({ project, questions, setQuestions, onBack, onBrief, onSave, aiWorkflow }) {
   const [collapsedQuestions, setCollapsedQuestions] = useState({});
   const answeredCount = questions.filter((question) => getQuestionStatus(question) === "Answered").length;
   const pendingCount = questions.filter((question) => getQuestionStatus(question) === "Pending").length;
@@ -2417,15 +2404,12 @@ function Questions({ project, questions, setQuestions, addQuestion, onBack, onBr
     <section className="questions-section">
       <div className="questions-section-heading">
         <div><Eyebrow>CLIENT FOLLOW-UP</Eyebrow><h2>Questions to Ask Your Client</h2></div>
-        <div className="question-heading-actions">
-          <Button onClick={addQuestion} icon={Plus}>Add Custom Question</Button>
-        </div>
       </div>
       {!analysisReady && project?.analysisStatus === "loading" && <div className="question-state-card surface-card" role="status"><LoaderCircle className="analysis-spinner" size={17}/><span>Analysis is still running. Generated questions will appear when it completes.</span></div>}
-      {!analysisReady && project?.analysisStatus === "error" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>Analysis failed, so no generated questions are available. You can add custom questions or go back to retry.</span></div>}
+      {!analysisReady && project?.analysisStatus === "error" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>Analysis failed, so no generated questions are available. Go back and retry the analysis.</span></div>}
       {!analysisReady && project?.analysisStatus === "empty" && <div className="question-state-card question-state-error surface-card" role="alert"><AlertCircle size={17}/><span>No original client request is available, so no generated questions can be created.</span></div>}
       {!analysisReady && !["loading", "error", "empty"].includes(project?.analysisStatus) && <div className="question-state-card surface-card"><Sparkles size={17}/><span>Analysis is pending. No generated questions are shown until there are actual Unclear or Missing findings. You can add your own questions in the meantime.</span></div>}
-      {analysisReady && questions.length === 0 && <div className="question-state-card surface-card"><Check size={17}/><span>{hasUnresolvedFindings ? "No questions are currently listed, although the analysis found details that may need follow-up. Add a custom question or return to review the findings." : "No clarification questions are needed based on the current analysis. You can still add a custom question."}</span></div>}
+      {analysisReady && questions.length === 0 && <div className="question-state-card surface-card"><Check size={17}/><span>{hasUnresolvedFindings ? "No questions are currently listed, although the analysis found details that may need follow-up. Return to review the findings." : "No clarification questions are needed based on the current analysis."}</span></div>}
       {questions.length > 0 && <div className="question-cards">
         {questions.map((question, index) => {
           const isCustom = question.source === "custom";
