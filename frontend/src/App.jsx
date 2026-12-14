@@ -2331,7 +2331,6 @@ function EditableDocument({ html, onSave, ariaLabel }) {
       aria-multiline="true"
       onInput={handleInput}
       onBlur={save}
-      dangerouslySetInnerHTML={{ __html: sanitizeDocumentHtml(html) }}
     />
     <div className={`document-save-state ${saveState === "saving" || dirty ? "is-saving" : "is-saved"} ${saveState === "error" ? "has-error" : ""}`} aria-live="polite"><span>{saveMessage}</span><button className={`save-change-button is-${saveState}`} type="button" onClick={save} disabled={saveState === "saving"}>{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "error" ? "Try again" : "Save changes"}</button></div>
   </>;
